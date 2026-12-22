@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Matrix4 } from 'three'
 import { clamp, lerp, smooth } from './track'
 import { createKidBike } from './kidbike'
-import { createGamchha } from './gamchha'
+import { createScarf } from './scarf'
 import { createPerson, loadPerson, type Life, type PersonParts } from './person'
 
 export interface RiderParts { person: PersonParts; bike: Object3D }
@@ -143,9 +143,9 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
   lamp.position.set(0, 0.757, 0.46)
   inner.add(lamp)
 
-  const gamchha = createGamchha(person.neck, env)
-  person.wear(gamchha.root)
-  let scarf = 0
+  const scarf = createScarf(person.neck, env)
+  person.wear(scarf.root)
+  let drape = 0
   const first = createKidBike(env)
   metals.push(first.material)
   inner.add(first.root)
@@ -165,7 +165,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
     /** Sets age, hair, clothes and which bicycle he is on: `training` wheels 0 to 1, `big` 0 first bicycle to 1 full size. */
     live(life: Life, training: number, big: number) {
       person.live(life, Q0)
-      scarf = smooth(2.45, 2.85, life.outfit)
+      drape = smooth(2.45, 2.85, life.outfit)
       if (life.age !== age) {
         age = life.age
         measure(age)
@@ -198,7 +198,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       pedals.forEach((o) => (o.rotation.x = -a + 0.12 * Math.sin(a)))
 
       if (first.root.visible) first.update(d, a, steer, learn)
-      gamchha.update(scarf, 0.72 + 0.28 * open, d, time)
+      scarf.update(drape, 0.72 + 0.28 * open, d, time)
 
       const push = Math.sin(a) * work
       const breath = Math.sin(time * 1.7)
