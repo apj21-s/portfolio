@@ -5,9 +5,11 @@ import type { Life } from './person'
 import { clamp, lerp, smooth } from './track'
 
 /** The whole life on one dial: 0 small boy, 1 school, 2 now. */
-export const lifeAt = (a: number): Life & { wheels: number } => ({
-  age: a, hair: a < 1 ? a : 1 + smooth(1.35, 2, a), beard: smooth(1.6, 2, a), outfit: a < 1 ? smooth(0.45, 0.75, a) : 1 + smooth(1.45, 1.75, a),
-  sleeve: smooth(1.62, 1.8, a), shorts: 1 - smooth(0.95, 1.3, a), bib: smooth(1.2, 1.35, a), wheels: 1 - smooth(0.2, 0.4, a),
+export const lifeAt = (a: number): Life & { training: number; big: number } => ({
+  age: a, hair: a < 1 ? a : 1 + smooth(1.35, 2, a), beard: smooth(1.6, 2, a), outfit: a < 1 ? smooth(0.64, 0.86, a) : 1 + smooth(1.45, 1.75, a),
+  sleeve: smooth(1.62, 1.8, a), shorts: 1 - smooth(0.95, 1.3, a), bib: smooth(1.2, 1.35, a), training: 1 - smooth(0.18, 0.3, a),
+  // The small bicycle lasts until he leaves home; the uniform comes after.
+  big: clamp((a - 0.42) / 0.2),
 })
 
 export async function createStudio(canvas: HTMLCanvasElement, base: string) {
@@ -43,8 +45,8 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
   return {
     rider,
     draw(age: number, turn: number, time: number, close = near) {
-      const { wheels, ...life } = lifeAt(clamp(age, 0, 2))
-      rider.live(life, wheels)
+      const { training, big, ...life } = lifeAt(clamp(age, 0, 2))
+      rider.live(life, training, big)
       rider.update(time * 0.9, 0, 0.12 * Math.sin(time * 0.5), 0, 1, time)
       stand.rotation.y = turn
       const s = rider.size(life.age)

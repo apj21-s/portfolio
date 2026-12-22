@@ -1,7 +1,8 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector3, type Bone, type Object3D, type Texture } from 'three'
+import { Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Bone, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Matrix4 } from 'three'
-import { clamp, lerp } from './track'
+import { clamp, lerp, smooth } from './track'
+import { createKidBike } from './kidbike'
 import { createPerson, loadPerson, type Life, type PersonParts } from './person'
 
 export interface RiderParts { person: PersonParts; bike: Object3D }
@@ -141,32 +142,24 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
   lamp.position.set(0, 0.757, 0.46)
   inner.add(lamp)
 
-  // Training wheels, and the arm that holds them. They fold away as he learns.
-  const steady = new Group()
-  const steel = new MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.7, roughness: 0.35, envMap: env })
-  const rubber = new MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, envMap: env })
-  const small = [1, -1].map((side) => {
-    const w = new Group()
-    const tyre = new Mesh(new TorusGeometry(0.082, 0.02, 10, 28), rubber)
-    const hub = new Mesh(new CylinderGeometry(0.066, 0.066, 0.016, 24).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0xc3142d, roughness: 0.4, envMap: env }))
-    w.add(tyre, hub)
-    w.rotation.y = Math.PI / 2
-    w.position.set(side * 0.235, 0.104, -0.565)
-    const arm = new Mesh(new BoxGeometry(0.014, 0.29, 0.03), steel)
-    arm.position.set(side * 0.155, 0.235, -0.565)
-    arm.rotation.z = side * 0.52
-    steady.add(w, arm)
-    return w
-  })
-  steady.traverse((o) => { if ((o as Mesh).isMesh) { o.castShadow = true; metals.push((o as Mesh).material as MeshStandardMaterial) } })
-  inner.add(steady)
+  const first = createKidBike(env)
+  metals.push(first.material)
+  inner.add(first.root)
+  // Both bicycles shrink towards the crank, so the swap happens between his feet.
+  const sized = (o: Object3D, k: number) => {
+    o.visible = k > 0.01
+    o.scale.setScalar(Math.max(k, 0.01))
+    o.position.set(0, CRANK.y * (1 - k), CRANK.z * (1 - k))
+  }
+  let learn = 0
+  let grown = 1
 
   return {
     root, lamp,
     /** How tall he is compared with now. */
     size: (a: number) => person.size(a),
-    /** Sets age, hair, clothes and training wheels. */
-    live(life: Life, wheels: number) {
+    /** Sets age, hair, clothes and which bicycle he is on: `training` wheels 0 to 1, `big` 0 first bicycle to 1 full size. */
+    live(life: Life, training: number, big: number) {
       person.live(life, Q0)
       if (life.age !== age) {
         age = life.age
@@ -176,9 +169,14 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
         inner.scale.setScalar(1.1 * size)
         inner.position.z = -0.08 * size
       }
-      steady.visible = wheels > 0.01
-      steady.scale.set(wheels, wheels, 1)
-      steady.position.y = (1 - wheels) * 0.35
+      learn = training
+      if (big !== grown) {
+        grown = big
+        sized(first.root, 1 - clamp((big - 0.44) / 0.1))
+        sized(bike, smooth(0.4, 0.6, big))
+        // He hops, and lands on the new one.
+        inner.position.y = 0.34 * size * Math.sin(Math.PI * clamp(big))
+      }
     },
     /** Sky brightness, so chrome and skin follow the colour script. */
     shine(level: number) {
@@ -187,13 +185,14 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
     /** turned: wheel travel in metres at full size; open 0..1 spreads the arms; look turns the head; steer turns the bars; work 0..1 is pedalling effort. */
     update(turned: number, open: number, look: number, steer: number, work: number, time: number) {
       const d = turned / 1.1
-      for (const w of small) w.children.forEach((o) => (o.rotation.z = d / 0.1))
       front.quaternion.copy(frontRest).multiply(turn(X, d / WHEEL))
       rear.quaternion.copy(rearRest).multiply(turn(X, d / WHEEL))
       fork.quaternion.copy(forkRest).multiply(turn(Y, steer))
       const a = d / WHEEL / 2.6 + 0.6
       crank.quaternion.copy(crankRest).multiply(turn(X, a))
       pedals.forEach((o) => (o.rotation.x = -a + 0.12 * Math.sin(a)))
+
+      if (first.root.visible) first.update(d, a, steer, learn)
 
       const push = Math.sin(a) * work
       const breath = Math.sin(time * 1.7)

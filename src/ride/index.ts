@@ -56,6 +56,8 @@ export interface Ride {
   /** Screen position of each landmark, or null when it is behind the planet. */
   labels(): Record<string, { x: number; y: number } | null>
   info(): { calls: number; triangles: number }
+  /** Where the rider is on screen and how tall, for close-up checks. */
+  focus(): { x: number; y: number; h: number }
   dispose(): void
 }
 
@@ -128,6 +130,7 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
   let width = 1
   let height = 1
   let R = 1
+  let last = 0
   const inverse = new Quaternion()
   const eye = new Vector3()
   const aim = new Vector3()
@@ -136,6 +139,7 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
   return {
     draw(p, time) {
       p = clamp(p)
+      last = p
       const t = theta(p)
       R = radius(p)
       const f = frame(t)
@@ -162,8 +166,8 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
       const beam = window4(p, 0.585, 0.615, 0.775, 0.79)
       const open = window4(p, JUMP.from + 0.008, JUMP.from + 0.026, JUMP.to - 0.026, JUMP.to - 0.008)
       const drive = 1 - open
-      const { wheels, ...life } = lifeAt(years(p))
-      rider.live(life, wheels)
+      const { training, big, ...life } = lifeAt(years(p))
+      rider.live(life, training, big)
       rider.update(rolled(p), open, lerp(0, 0.35, window4(p, 0.16, 0.2, 0.32, 0.36)), clamp(lean * -0.5, -0.12, 0.12) * drive, drive, time)
       rider.shine(clamp((light.sun.value.r + light.sky.value.b) * 0.28, 0.12, 1))
       shadow.position.y = 0.035 + 0.035 * inPocket
@@ -227,6 +231,12 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
         out[name] = facing > -0.05 ? { x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height } : null
       }
       return out
+    },
+    focus() {
+      const h = 1.95 * rider.size(years(last))
+      const a = v.set(0, 0, 0).applyMatrix4(mount.matrixWorld).project(camera).clone()
+      const b = v.set(0, h, 0).applyMatrix4(mount.matrixWorld).project(camera)
+      return { x: ((a.x + b.x) / 4 + 0.5) * width, y: (-(a.y + b.y) / 4 + 0.5) * height, h: Math.abs(b.y - a.y) * 0.5 * height }
     },
     info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     dispose: () => renderer.dispose(),
