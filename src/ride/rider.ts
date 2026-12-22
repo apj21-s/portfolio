@@ -1,13 +1,14 @@
-import { DoubleSide, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Bone, type Material, type Object3D, type Texture } from 'three'
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, TorusGeometry, Vector3, type Bone, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Matrix4 } from 'three'
 import { clamp, lerp } from './track'
+import { createPerson, loadPerson, type Life, type PersonParts } from './person'
 
-export interface RiderParts { human: Object3D; bike: Object3D }
+export interface RiderParts { person: PersonParts; bike: Object3D }
 export async function loadRider(base: string): Promise<RiderParts> {
   const loader = new GLTFLoader()
-  const [h, b] = await Promise.all([loader.loadAsync(`${base}ride/human.glb`), loader.loadAsync(`${base}ride/bike.glb`)])
-  return { human: h.scene, bike: b.scene }
+  const [person, b] = await Promise.all([loadPerson(base), loader.loadAsync(`${base}ride/bike.glb`)])
+  return { person, bike: b.scene }
 }
 
 const X = new Vector3(1, 0, 0)
@@ -39,7 +40,9 @@ const FINGERS = ['index', 'middle', 'ring', 'pinky']
  * A real person on a real bicycle. The model faces +z, so the whole thing is turned once to face -z.
  * The skeleton is posed from contact points: seat, grips and pedals.
  */
-export function createRider({ human, bike }: RiderParts, env: Texture) {
+export function createRider({ person: source, bike }: RiderParts, env: Texture) {
+  const person = createPerson(source)
+  const human = person.scene
   const root = new Group()
   const inner = new Group()
   inner.rotation.y = Math.PI
@@ -57,16 +60,6 @@ export function createRider({ human, bike }: RiderParts, env: Texture) {
     const s = m.material as MeshStandardMaterial
     s.envMap = env
     metals.push(s)
-    if (model === human) {
-      s.metalness = 0
-      if (s.transparent || (s as Material).name === 'hair') {
-        s.transparent = false
-        s.alphaTest = 0.4
-        s.alphaToCoverage = true
-        s.side = DoubleSide
-        s.depthWrite = true
-      }
-    }
   })
 
   // --- Bicycle parts that move.
@@ -91,15 +84,21 @@ export function createRider({ human, bike }: RiderParts, env: Texture) {
   const parentOf = (n: string) => bones[n].parent!.name
   const local: Record<string, Vector3> = {}
   const relative: Record<string, Quaternion> = {}
-  for (const n of Object.keys(bones)) {
-    const p = parentOf(n)
-    if (!bones[p]) continue
-    local[n] = P0[n].clone().sub(P0[p]).applyQuaternion(Q0[p].clone().invert())
-    relative[n] = Q0[p].clone().invert().multiply(Q0[n])
+  /** Moves the resting joints to an age, so limb lengths and proportions grow with the body. */
+  const measure = (age: number) => {
+    for (const n of Object.keys(bones)) if (person.has(n)) person.joint(n, age, P0[n])
+    for (const n of Object.keys(bones)) {
+      const p = parentOf(n)
+      if (!bones[p]) continue
+      local[n] = P0[n].clone().sub(P0[p]).applyQuaternion(Q0[p].clone().invert())
+      relative[n] = Q0[p].clone().invert().multiply(Q0[n])
+      bones[n].position.copy(local[n])
+    }
   }
+  measure(2)
   const P: Record<string, Vector3> = {}
   const Q: Record<string, Quaternion> = {}
-  P.Root = P0.Root.clone()
+  P.Root = P0.Root
   Q.Root = Q0.Root.clone()
   /** Moves a bone with its parent; `q` overrides its orientation in model space. */
   const place = (n: string, q?: Quaternion) => {
@@ -114,7 +113,7 @@ export function createRider({ human, bike }: RiderParts, env: Texture) {
   const length = (a: string, b: string) => P0[a].distanceTo(P0[b])
   const pelvisLocal = bones.pelvis.parent!
 
-  const limbs = [1, -1].map((side) => {
+  const limb = (side: number) => {
     const e = side > 0 ? '_l' : '_r'
     const hand0 = between(`hand${e}`, `middle_01${e}`).normalize()
     const across = between(`index_01${e}`, `pinky_01${e}`).normalize()
@@ -131,7 +130,10 @@ export function createRider({ human, bike }: RiderParts, env: Texture) {
         thigh: between(`thigh${e}`, `calf${e}`), shin: between(`calf${e}`, `foot${e}`), foot: between(`foot${e}`, `ball${e}`),
       },
     }
-  })
+  }
+  let limbs = [limb(1), limb(-1)]
+  let age = 2
+  let size = 1
   const back = new Vector3(0, 0, -1)
   const ahead = new Vector3(0, 0, 1)
 
@@ -139,15 +141,53 @@ export function createRider({ human, bike }: RiderParts, env: Texture) {
   lamp.position.set(0, 0.757, 0.46)
   inner.add(lamp)
 
+  // Training wheels, and the arm that holds them. They fold away as he learns.
+  const steady = new Group()
+  const steel = new MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.7, roughness: 0.35, envMap: env })
+  const rubber = new MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, envMap: env })
+  const small = [1, -1].map((side) => {
+    const w = new Group()
+    const tyre = new Mesh(new TorusGeometry(0.082, 0.02, 10, 28), rubber)
+    const hub = new Mesh(new CylinderGeometry(0.066, 0.066, 0.016, 24).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0xc3142d, roughness: 0.4, envMap: env }))
+    w.add(tyre, hub)
+    w.rotation.y = Math.PI / 2
+    w.position.set(side * 0.235, 0.104, -0.565)
+    const arm = new Mesh(new BoxGeometry(0.014, 0.29, 0.03), steel)
+    arm.position.set(side * 0.155, 0.235, -0.565)
+    arm.rotation.z = side * 0.52
+    steady.add(w, arm)
+    return w
+  })
+  steady.traverse((o) => { if ((o as Mesh).isMesh) { o.castShadow = true; metals.push((o as Mesh).material as MeshStandardMaterial) } })
+  inner.add(steady)
+
   return {
     root, lamp,
+    /** How tall he is compared with now. */
+    size: (a: number) => person.size(a),
+    /** Sets age, hair, clothes and training wheels. */
+    live(life: Life, wheels: number) {
+      person.live(life, Q0)
+      if (life.age !== age) {
+        age = life.age
+        measure(age)
+        limbs = [limb(1), limb(-1)]
+        size = person.size(age)
+        inner.scale.setScalar(1.1 * size)
+        inner.position.z = -0.08 * size
+      }
+      steady.visible = wheels > 0.01
+      steady.scale.set(wheels, wheels, 1)
+      steady.position.y = (1 - wheels) * 0.35
+    },
     /** Sky brightness, so chrome and skin follow the colour script. */
     shine(level: number) {
       for (const m of metals) m.envMapIntensity = level
     },
-    /** distance in metres; open 0..1 spreads the arms; look turns the head; steer turns the bars; work 0..1 is pedalling effort. */
-    update(distance: number, open: number, look: number, steer: number, work: number, time: number) {
-      const d = distance / 1.1
+    /** turned: wheel travel in metres at full size; open 0..1 spreads the arms; look turns the head; steer turns the bars; work 0..1 is pedalling effort. */
+    update(turned: number, open: number, look: number, steer: number, work: number, time: number) {
+      const d = turned / 1.1
+      for (const w of small) w.children.forEach((o) => (o.rotation.z = d / 0.1))
       front.quaternion.copy(frontRest).multiply(turn(X, d / WHEEL))
       rear.quaternion.copy(rearRest).multiply(turn(X, d / WHEEL))
       fork.quaternion.copy(forkRest).multiply(turn(Y, steer))

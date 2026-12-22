@@ -6,6 +6,7 @@ import { createLandmarks, patches, spots } from './landmarks'
 import { createPocket } from './pocket'
 import { createRider, loadRider, type RiderParts } from './rider'
 import { loadVegetation } from './vegetation'
+import { lifeAt } from './studio'
 import { createDust } from './dust'
 import { JUMP, clamp, flow, frame, jumpHeight, lerp, metres, radius, smooth, theta, window4 } from './track'
 
@@ -44,6 +45,9 @@ const at = [0, 1, 2].map((i) => track((s) => s.at[i]))
 const to = [0, 1, 2].map((i) => track((s) => s.to[i]))
 const fov = track((s) => s.fov)
 const side = track((s) => s.side)
+
+/** Where he is in his life at p. Stand-in timing until the new script is agreed. */
+const years = flow([[0, 0], [0.07, 0.1], [0.13, 0.8], [0.2, 1.1], [0.25, 1.4], [0.34, 2], [1, 2]], 0.012)
 
 export interface Ride {
   /** Draws the frame for p. Pass a fixed time for repeatable stills. */
@@ -99,6 +103,11 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
   const env = pmrem.fromScene(studio, 0.02).texture
   pmrem.dispose()
   const rider = createRider(parts, env)
+  // Small wheels turn more often: add up the turning along the way instead of reading it from the distance.
+  const TURNS = 600
+  const turned = [0]
+  for (let i = 1; i <= TURNS; i++) turned.push(turned[i - 1] + (metres(i / TURNS) - metres((i - 1) / TURNS)) / rider.size(years((i - 0.5) / TURNS)))
+  const rolled = (p: number) => { const x = p * TURNS, i = Math.min(TURNS - 1, Math.floor(x)); return lerp(turned[i], turned[i + 1], x - i) }
   const dust = createDust()
   scene.add(dust.points)
   pose.add(rider.root)
@@ -153,7 +162,9 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
       const beam = window4(p, 0.585, 0.615, 0.775, 0.79)
       const open = window4(p, JUMP.from + 0.008, JUMP.from + 0.026, JUMP.to - 0.026, JUMP.to - 0.008)
       const drive = 1 - open
-      rider.update(metres(p), open, lerp(0, 0.35, window4(p, 0.16, 0.2, 0.32, 0.36)), clamp(lean * -0.5, -0.12, 0.12) * drive, drive, time)
+      const { wheels, ...life } = lifeAt(years(p))
+      rider.live(life, wheels)
+      rider.update(rolled(p), open, lerp(0, 0.35, window4(p, 0.16, 0.2, 0.32, 0.36)), clamp(lean * -0.5, -0.12, 0.12) * drive, drive, time)
       rider.shine(clamp((light.sun.value.r + light.sky.value.b) * 0.28, 0.12, 1))
       shadow.position.y = 0.035 + 0.035 * inPocket
       const s = 1 + y * 0.35

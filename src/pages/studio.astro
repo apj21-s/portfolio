@@ -1,0 +1,59 @@
+---
+// Draft page for approving the character. Not linked from the site; remove before publishing.
+import Base from '../layouts/Base.astro'
+---
+<Base bare title="Character studio (draft)" description="Draft character study.">
+  <meta slot="head" name="robots" content="noindex" />
+  <main id="main">
+    <canvas id="studio"></canvas>
+    <div class="dial">
+      <label for="age">Age</label>
+      <input id="age" type="range" min="0" max="2" step="0.001" value="0" />
+      <div class="row">
+        <button data-a="0">Small boy</button><button data-a="0.9">School</button><button data-a="1.4">Ninth</button><button data-a="2">Now</button>
+        <button id="face" aria-pressed="false">Face</button><button id="grow">Grow up</button>
+      </div>
+    </div>
+  </main>
+</Base>
+<style>
+  main { position: fixed; inset: 0; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .dial { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--paper); padding: 0.9rem 1.2rem; width: min(38rem, 92vw); border-top: 4px solid var(--red); }
+  input { width: 100%; accent-color: var(--red); }
+  .row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+  button { font: inherit; font-size: 1rem; padding: 0.4rem 0.7rem; background: none; border: 1px solid var(--line); cursor: pointer; }
+  button:hover, button[aria-pressed='true'] { border-color: var(--red); color: var(--red); }
+</style>
+<script>
+  import { createStudio } from '../ride/studio'
+  const canvas = document.getElementById('studio') as HTMLCanvasElement
+  const dial = document.getElementById('age') as HTMLInputElement
+  const face = document.getElementById('face')!
+  await document.fonts.load('800 100px "Anek Latin Variable"', '09')
+  const s = await createStudio(canvas, document.body.dataset.base ?? '/')
+  const size = () => s.resize(innerWidth, innerHeight, Math.min(2, Math.max(1.25, devicePixelRatio)))
+  if (new URLSearchParams(location.search).has('stills')) Object.assign(window, { studio: s })
+  else {
+    let turn = 0.6, spin = true, close = 0, want = 0, age = 0, growing = false, last = 0
+    size()
+    addEventListener('resize', size)
+    canvas.addEventListener('pointerdown', (e) => { spin = false; canvas.setPointerCapture(e.pointerId) })
+    canvas.addEventListener('pointermove', (e) => e.buttons && (turn += e.movementX * 0.01))
+    canvas.addEventListener('dblclick', () => (spin = true))
+    dial.addEventListener('input', () => (growing = false))
+    document.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => { growing = false; dial.value = b.dataset.a! }))
+    face.addEventListener('click', () => { want = want ? 0 : 1; face.setAttribute('aria-pressed', String(!!want)) })
+    document.getElementById('grow')!.addEventListener('click', () => { dial.value = '0'; age = 0; growing = true })
+    requestAnimationFrame(function f(t) {
+      const dt = Math.min(0.05, (t - last) / 1000)
+      last = t
+      if (growing) { dial.value = String(+dial.value + dt * 0.2); if (+dial.value >= 2) growing = false }
+      age += (+dial.value - age) * (1 - Math.exp(-6 * dt))
+      close += (want - close) * (1 - Math.exp(-5 * dt))
+      if (spin) turn += dt * 0.35
+      s.draw(Math.abs(+dial.value - age) < 0.0005 ? +dial.value : age, turn, t / 1000, close)
+      requestAnimationFrame(f)
+    })
+  }
+</script>
