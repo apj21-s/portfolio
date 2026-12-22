@@ -3,19 +3,23 @@ import Base from '../layouts/Base.astro'
 import WorkList from '../components/WorkList.astro'
 import { email } from '../data/projects'
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
-// Each chapter covers a stretch of the ride. `still` is the frame shown when the ride is off.
-const chapters = [
-  { from: 0.075, to: 0.15, still: 'start', title: 'It started with a rover', text: 'At school in Narendrapur I led a team that built a Chandrayaan-2 mission in miniature, with a rover we drove over Bluetooth. The 09 is my state rank in the West Bengal Madhyamik examination.' },
-  { from: 0.15, to: 0.265, still: 'mock-portal', title: 'An exam hall for UGEE', text: 'At IIIT Hyderabad I lead development of AceIIIT’s mock exams for the next batch of applicants. The server keeps the clock and the score, so a browser cannot bend either.', href: 'work/mock-portal/', label: 'How the mock portal works' },
-  { from: 0.265, to: 0.385, still: 'artora', title: 'A shop for painted bags', text: 'June paints totes by hand. I designed and built her shop, her custom-order studio and the desk she runs it from.', href: 'work/artora/', label: 'The Artora by June project' },
-  { from: 0.385, to: 0.485, still: 'ayojon', title: 'A gate for the puja', text: 'Ayojon runs festival registrations for the Bengali community on campus, and checks each QR pass at the entrance.', href: 'https://bangiyasamiti-iiith.vercel.app', label: 'Visit the festival site' },
-  { from: 0.485, to: 0.585, still: 'october', title: 'October, two buildathons', text: 'A classifier that decides which AI model should answer a request. Then, a week later, a tool that helps homeowners compare greener repairs.', href: '#work', label: 'Both are in the work list' },
-  { from: 0.585, to: 0.785, still: 'stride', title: 'Lost in a pocket', text: 'My step counter worked in the hand and failed in a pocket. So I tested it on 117 recorded walks until it stopped guessing.', href: 'work/stride/', label: 'How the pocket error was fixed' },
-  { from: 0.785, to: 0.895, still: 'jump', title: '45.6% error, down to 5.5%', text: 'That is the average on the pocket walks. A neural network did worse than the simple method, so the simple method shipped.', href: 'work/stride/', label: 'See the full results' },
-  { from: 0.895, to: 1, still: 'finish', title: 'One plot is still empty', text: 'Everything here was built for someone to use. If you have something in mind for the next plot, write to me.', href: `mailto:${email}`, label: email },
+// The film, scene by scene. Each line is shown while the ride is between `from` and `to`; `still` is the picture when motion is off.
+type Line = { from: number; to: number; text: string; big?: boolean }
+const scenes: { still: string; lines: Line[]; href?: string; label?: string }[] = [
+  { still: 'world', lines: [{ from: 0.08, to: 0.145, text: 'I grew up in Bengal, painting and playing. This was the whole world.' }] },
+  { still: 'gate', lines: [{ from: 0.166, to: 0.207, text: 'Class five. My whole family came to drop me off.' }, { from: 0.213, to: 0.238, text: 'Then they went home.' }] },
+  { still: 'pillars', lines: [{ from: 0.246, to: 0.276, text: 'Up at five. Lights out at half past ten.' }, { from: 0.282, to: 0.302, text: 'Again.' }, { from: 0.308, to: 0.328, text: 'Again.' }] },
+  { still: 'moon', lines: [{ from: 0.35, to: 0.41, text: 'We built Chandrayaan\u2060-\u20602 small enough for a classroom, and drove the rover over Bluetooth.' }] },
+  { still: 'ninth', lines: [{ from: 0.428, to: 0.48, text: '2023. Ninth in all of West Bengal.' }] },
+  { still: 'rain', lines: [{ from: 0.496, to: 0.529, text: 'I did not know where my life would turn.' }, { from: 0.535, to: 0.574, text: 'Some nights hope. Some nights despair.' }] },
+  { still: 'leap', lines: [{ from: 0.612, to: 0.668, text: '2025.', big: true }] },
+  { still: 'campus', lines: [{ from: 0.682, to: 0.711, text: 'IIIT Hyderabad.' }, { from: 0.718, to: 0.762, text: 'Within a year I was building the mock exam for the people still on that road.' }], href: 'work/mock-portal/', label: 'How the mock exam works' },
+  { still: 'street', lines: [{ from: 0.77, to: 0.82, text: 'A first client. Two buildathons. Not much sleep.' }], href: 'work/artora/', label: 'The shop I built for June' },
+  { still: 'puja', lines: [{ from: 0.83, to: 0.888, text: 'The puja season, far from home. So we made our own, and I built its site.' }], href: 'https://bangiyasamiti-iiith.vercel.app', label: 'Visit the festival site' },
+  { still: 'pocket', lines: [{ from: 0.898, to: 0.947, text: 'My step counter failed in a pocket. It took 117 recorded walks to fix.' }], href: 'work/stride/', label: 'How I found the error' },
+  { still: 'on', lines: [{ from: 0.958, to: 1, text: 'This is as far as I have got.' }], href: `mailto:${email}`, label: email },
 ]
-const LENGTH = 1000
-const labels = [['portal', 'AceIIIT', 'work/mock-portal/'], ['artora', 'Artora', 'work/artora/'], ['ayojon', 'Ayojon', '#work'], ['october', 'October', '#work'], ['stride', 'Stride', 'work/stride/'], ['next', 'Next', `mailto:${email}`]]
+const LENGTH = 2000
 const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base + href)
 ---
 <Base bare title="Arkaprava Jana" description="Arkaprava Jana studies at IIIT Hyderabad and builds web products and the systems under them. Ride through the work, or read it as plain pages.">
@@ -42,26 +46,24 @@ const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base 
         <img class="poster" src={`${base}stills/hero.jpg`} alt="" width="1280" height="800" fetchpriority="high" />
         <canvas id="scene"></canvas>
       </div>
-      <div class="labels" id="labels">
-        {labels.map(([id, name, href]) => <a data-spot={id} href={link(href)} hidden>{name}</a>)}
-      </div>
-      <header class="hero" style={`--from:0;--to:${chapters[0].from}`}>
-        <div>
+      <div class="film" id="film">
+        <header class="hero" data-from="0" data-to="0.062">
           <h1>Arkaprava Jana</h1>
-          <p>I study computer science and natural science at IIIT Hyderabad. I build web products, and the systems under them.</p>
-          <p class="hint">Scroll to ride</p>
-        </div>
-      </header>
-      {chapters.map((c) => (
-        <section class="chapter" style={`--from:${c.from};--to:${c.to}`}>
-          <img class="still" src={`${base}stills/${c.still}.jpg`} alt="" width="1280" height="800" loading="lazy" />
-          <div class="card">
-            <h2>{c.title}</h2>
-            <p>{c.text}</p>
-            {c.href && <a href={link(c.href)}>{c.label}</a>}
-          </div>
-        </section>
-      ))}
+          <p>I study computer science and natural science at IIIT Hyderabad, and I build web products.</p>
+          <p class="hint" id="hint">Scroll. I grow up.</p>
+        </header>
+        {scenes.map((s) => (
+          <section class="scene">
+            <img class="still" src={`${base}stills/${s.still}.jpg`} alt="" width="1280" height="800" loading="lazy" />
+            {s.lines.map((l, i) => (
+              <div class="line" data-from={l.from} data-to={l.to}>
+                <p class:list={{ big: l.big }}>{l.text}</p>
+                {s.href && i === s.lines.length - 1 && <a href={link(s.href)}>{s.label}</a>}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
     </div>
     <div class="border"></div>
     <div class="wrap" id="work" tabindex="-1">
@@ -78,50 +80,49 @@ const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base 
   .bar a, .bar button { font: inherit; font-size: 1rem; line-height: 1.2; padding: 0.7rem 0.85rem; background: none; border: 0; color: var(--ink); text-decoration: none; cursor: pointer; }
   .bar a:hover, .bar button:hover { color: var(--red); text-decoration: underline; text-decoration-thickness: 2px; }
   .bar button { border-left: 1px solid var(--line); }
-  .hero { color: #fff; }
   .hero h1 { font-size: clamp(3.2rem, 9.2vw, 8rem); line-height: 0.9; font-stretch: 78%; font-weight: 750; max-width: 6ch; }
-  .hero p { font-size: clamp(1.1rem, 1.7vw, 1.4rem); line-height: 1.4; max-width: 31ch; margin-top: 1.4rem; }
-  .card { background: var(--paper); padding: 1.3rem 1.5rem 1.35rem; max-width: 27rem; }
-  .card h2 { font-size: 1.75rem; }
-  .card p { margin-block: 0.55rem 0.7rem; }
-  .labels, .stage canvas { display: none; }
+  .hero p { font-size: clamp(1.1rem, 1.7vw, 1.4rem); line-height: 1.4; max-width: 29ch; margin-top: 1.4rem; }
+  .line p { font-size: clamp(1.7rem, 3.1vw, 2.9rem); line-height: 1.12; font-weight: 600; font-stretch: 88%; max-width: 19ch; text-wrap: balance; }
+  .line { text-shadow: 0 0 1.1em rgb(8 10 18 / 0.55); }
+  :global([data-ride='off']) .line { text-shadow: none; }
+  .line .big { font-size: clamp(4rem, 13vw, 11rem); line-height: 0.85; font-stretch: 75%; font-weight: 750; }
+  .line a { display: inline-block; margin-top: 0.9rem; font-size: 1.1rem; }
+  .stage canvas { display: none; }
 
-  /* Ride on: one tall track with the scene pinned behind it. */
+  /* Ride on: one tall track, the scene pinned behind it, and each line shown at its moment. */
   :global([data-ride='on']) .ride { position: relative; height: calc(var(--length) * 1vh + 100vh); background: var(--night); }
   :global([data-ride='on']) .stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
   :global([data-ride='on']) .stage canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
   :global([data-ride='on'].ready) .stage canvas { opacity: 1; }
   :global([data-ride='on']) .poster { width: 100%; height: 100%; object-fit: cover; }
+  /* Shade in the corner where the words stand, so they read on snow-bright mornings too. */
+  :global([data-ride='on']) .stage::after { content: ''; position: absolute; inset: 0; background: radial-gradient(90% 85% at 0% 100%, rgb(8 10 18 / 0.72), rgb(8 10 18 / 0.36) 45%, transparent 74%); }
   :global([data-ride='on']) .still { display: none; }
-  :global([data-ride='on']) :is(.hero, .chapter) { position: absolute; left: max(1.25rem, 5vw); top: calc(var(--from) * var(--length) * 1vh); height: calc((var(--to) - var(--from)) * var(--length) * 1vh); pointer-events: none; }
-  :global([data-ride='on']) .hero > div { position: sticky; top: 22vh; pointer-events: auto; }
-  :global([data-ride='on']) .chapter { top: calc(var(--from) * var(--length) * 1vh + 75vh); height: calc((var(--to) - var(--from)) * var(--length) * 1vh - 38vh); }
-  :global([data-ride='on']) .chapter:last-of-type { height: calc((var(--to) - var(--from)) * var(--length) * 1vh + 25vh); }
-  :global([data-ride='on']) .card { position: sticky; top: calc(100vh - 17.5rem); pointer-events: auto; }
-  :global([data-ride='on']) .labels { display: block; position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-  .labels a { position: absolute; left: 0; top: 0; background: var(--paper); padding: 0.25rem 0.6rem; font-weight: 600; text-decoration: none; pointer-events: auto; }
+  :global([data-ride='on']) .film { position: fixed; inset: 0; z-index: 4; pointer-events: none; color: #fbf4e4; }
+  :global([data-ride='on']) :is(.hero, .line) { position: absolute; left: max(1.25rem, 5vw); bottom: 9vh; visibility: hidden; }
+  :global([data-ride='on']) .hero { visibility: visible; bottom: auto; top: 20vh; }
+  :global([data-ride='on']) .line a { color: inherit; pointer-events: auto; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
+  .hint { transition: opacity 0.4s; font-weight: 600; }
+  :global(.hint.gone) { opacity: 0; }
 
-  /* Ride off: the same story as stills and text. */
+  /* Ride off: the same story as pictures and words. */
   :global([data-ride='off']) .stage { height: 92vh; }
   :global([data-ride='off']) .poster { width: 100%; height: 100%; object-fit: cover; }
   :global([data-ride='off']) .ride { position: relative; }
-  :global([data-ride='off']) .hero { position: absolute; left: max(1.25rem, 5vw); top: 20vh; }
+  :global([data-ride='off']) .hero { position: absolute; left: max(1.25rem, 5vw); top: 20vh; color: #fff; }
   :global([data-ride='off']) .hint { display: none; }
-  :global([data-ride='off']) .chapter { width: var(--page); margin: 4rem auto; display: grid; grid-template-columns: 1.7fr 1fr; gap: 2.5rem; align-items: end; }
-  :global([data-ride='off']) .chapter .still { width: 100%; height: auto; }
-  :global([data-ride='off']) .card { padding: 0; }
+  :global([data-ride='off']) .scene { width: var(--page); margin: 4rem auto; display: grid; grid-template-columns: 1.7fr 1fr; column-gap: 2.5rem; align-content: end; }
+  :global([data-ride='off']) .scene .still { width: 100%; height: auto; grid-row: 1 / span 4; }
+  :global([data-ride='off']) .line p { font-size: 1.6rem; margin-bottom: 0.6rem; }
 
   @media (max-width: 46rem) {
     .bar { left: 0; right: 0; top: 0; justify-content: space-between; border-top-width: 6px; }
     .bar a, .bar button { padding: 0.65rem 0.6rem; font-size: 0.95rem; white-space: nowrap; }
     .hero p { max-width: 27ch; }
-    :global([data-ride='on']) .labels { display: none; }
-    :global([data-ride='on']) .hero > div { top: 5.5rem; }
-    :global([data-ride='on']) :is(.hero, .chapter) { right: 1.25rem; }
-    :global([data-ride='on']) .card { padding: 1rem 1.15rem; top: calc(100svh - 15.5rem); }
-    .card h2 { font-size: 1.45rem; }
-    .card p { font-size: 1rem; line-height: 1.42; }
-    :global([data-ride='off']) .chapter { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    :global([data-ride='on']) .hero { top: 5.5rem; right: 1.25rem; }
+    :global([data-ride='on']) .line { right: 1.25rem; bottom: 11svh; }
+    :global([data-ride='off']) .scene { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    :global([data-ride='off']) .scene .still { grid-row: auto; }
   }
 </style>
 

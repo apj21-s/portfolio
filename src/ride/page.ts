@@ -5,7 +5,9 @@ const track = document.getElementById('ride')!
 const canvas = document.getElementById('scene') as HTMLCanvasElement
 const play = document.getElementById('play') as HTMLButtonElement
 const motion = document.getElementById('motion') as HTMLButtonElement
-const tags = [...document.querySelectorAll<HTMLAnchorElement>('#labels a')]
+const film = document.getElementById('film')!
+const lines = [...film.querySelectorAll<HTMLElement>('[data-from]')].map((el) => ({ el, from: +el.dataset.from!, to: +el.dataset.to!, seen: -1 }))
+const hint = document.getElementById('hint')
 const stills = new URLSearchParams(location.search).has('stills')
 
 let ride: Ride | null = null
@@ -14,6 +16,9 @@ let speed = 0
 let ratio = 1
 let playing = false
 let last = 0
+/** Seconds since the reader last scrolled, and how far he has turned round to them. */
+let rest = 0
+let turned = 0
 
 const goal = () => {
   const box = track.getBoundingClientRect()
@@ -69,14 +74,15 @@ function tick(now: number) {
   last = now
   if (!ride || root.dataset.ride !== 'on') return
   if (playing) {
-    scrollBy({ top: (dt / 1000) * innerHeight * 0.17, behavior: 'instant' })
+    scrollBy({ top: (dt / 1000) * innerHeight * 0.24, behavior: 'instant' })
     if (goal() >= 1) setPlaying(false)
   }
   const visible = track.getBoundingClientRect().bottom > 0
   if (!visible) {
-    for (const a of tags) a.hidden = true
+    film.style.visibility = 'hidden'
     return
   }
+  film.style.visibility = ''
   watch(now - before)
   before = now
   const p = goal()
@@ -93,14 +99,30 @@ function tick(now: number) {
     shown = p + (x + y) * e
     speed = (speed - w * y) * e
   }
-  ride.draw(shown, now / 1000)
+  // Nobody scrolling: he puts a foot down, turns round, and waves. Any scroll sends him on his way.
+  const moving = playing || Math.abs(p - shown) > 0.0006 || Math.abs(speed) > 0.002
+  rest = moving ? 0 : rest + dt / 1000
+  const wants = rest > 0.7 ? 1 : 0
+  turned += (wants - turned) * (1 - Math.exp((-dt / 1000) * (wants ? 4.2 : 8)))
+  const c = (rest - 1.3) % 11
+  const wave = rest > 1.3 ? Math.min(1, c / 0.45) * Math.max(0, Math.min(1, (3.2 - c) / 0.5)) : 0
+  const soft = (x: number) => x * x * (3 - 2 * x)
+  ride.draw(shown, now / 1000, { idle: turned < 0.004 ? 0 : turned, wave: soft(wave) })
   root.classList.add('ready')
-  const at = shown > 0.985 ? ride.labels() : null
-  for (const a of tags) {
-    const spot = at?.[a.dataset.spot!]
-    a.hidden = !spot
-    if (spot) a.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`
+  say(shown)
+}
+/** Lines rise into place and leave before the next one, tied to the same number as the picture. */
+function say(p: number) {
+  for (const l of lines) {
+    const edge = 0.007
+    const a = Math.max(0, Math.min(1, (p - l.from) / edge + (l.from <= 0 ? 1 : 0), l.to >= 1 ? 1 : (l.to - p) / edge))
+    if (a === l.seen) continue
+    l.seen = a
+    l.el.style.opacity = a.toFixed(3)
+    l.el.style.transform = `translateY(${((1 - a) * (p < l.from + edge ? 14 : -10)).toFixed(1)}px)`
+    l.el.style.visibility = a > 0.01 ? 'visible' : 'hidden'
   }
+  hint?.classList.toggle('gone', p > 0.012)
 }
 let before = 0
 
@@ -123,7 +145,7 @@ async function start() {
   if (stills) return void Object.assign(window, { ride })
 // Draw a few places once, very small, so every material is ready before the first scroll.
   ride.resize(96, 60, 1)
-  for (const p of [0.14, 0.33, 0.45, 0.56, 0.66, 0.83, 1]) {
+  for (const p of [0, 0.11, 0.2, 0.29, 0.39, 0.45, 0.52, 0.64, 0.74, 0.85, 0.92, 1]) {
     ride.draw(p, 0)
     await new Promise(requestAnimationFrame)
   }

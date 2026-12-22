@@ -4,8 +4,9 @@ import {
 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Kit, paint, seeded, shadowed, solid } from './kit'
-import { R1, clamp, frame, lerp, normalAt, roadDistance, smooth, window4 } from './track'
-import { heightAt, type Patch } from './terrain'
+import { LAP2, LAP3, R1, clamp, frame, lerp, normalAt, pAt, roadDistance, smooth, theta } from './track'
+import { heightAt, light, type Patch } from './terrain'
+import { alpona, bay, blankSign, boulders, campus, cottage, family, gate, his, kite, pegs, screenDesk, strip } from './props'
 import { createVegetation } from './vegetation'
 
 type P3 = [number, number, number]
@@ -284,25 +285,6 @@ function lampPole(side: number) {
   return g
 }
 
-function junction() {
-  const k = new Kit().of('wood', 0.7, true)
-  // One request comes in, three routes go out.
-  k.rod([0, -0.2, 0], [0, 3.3, 0], 0.06, 0x5b5f66, 8)
-  const boards: [number, number, number, number][] = [[2.95, 0.5, 0x3f6b57, 1.5], [2.45, -0.35, 0x33508a, 1.35], [1.95, 0.15, 0x8a5f39, 1.2]]
-  for (const [y, yaw, color, w] of boards) {
-    const s = new Shape()
-    s.moveTo(-0.25, -0.19)
-    s.lineTo(w - 0.25, -0.19)
-    s.lineTo(w, 0)
-    s.lineTo(w - 0.25, 0.19)
-    s.lineTo(-0.25, 0.19)
-    k.add(new ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), color, [0, y, 0.05], [0, yaw, 0])
-    k.box([w * 0.55, 0.05, 0.01], CREAM, [0.42 * Math.cos(yaw), y, 0.13 - Math.sin(yaw) * 0.42], [0, yaw, 0])
-  }
-  return k.mesh(solid, 0.9)
-}
-
-/** A town house: plinth, shuttered windows with ledges, balcony, parapet, water tank. */
 function house(seed: number) {
   const r = seeded(seed)
   const walls = [0xd9a45f, 0xb9c4ae, 0xc8785a, 0xe0d2b4, 0x8fa3b4]
@@ -380,128 +362,91 @@ function ramp() {
   return k.mesh()
 }
 
-/** The empty plot at the end: string, pegs and one red flag. */
-function plot() {
-  const g = new Group()
-  const k = new Kit().of('earth', 0.5)
-  k.box([3.4, 0.05, 2.7], 0xb48a58, [0, 0.02, 0])
-  k.of('wood', 0.9)
-  const c: [number, number][] = [[1.7, 1.35], [1.7, -1.35], [-1.7, -1.35], [-1.7, 1.35]]
-  c.forEach(([x, z], i) => {
-    const [a, b] = c[(i + 1) % 4]
-    k.box([0.09, 0.55, 0.09], WOOD, [x, 0.25, z]).rod([x, 0.42, z], [a, 0.42, b], 0.012, CREAM, 4)
-  })
-  k.rod([0, 0, 0], [0, 2.4, 0], 0.03, 0x5f4128)
-  g.add(k.mesh())
-  const flag = new PlaneGeometry(1.05, 0.62, 12, 4)
-  const cloth = new Mesh(flag, new MeshLambertMaterial({ color: SINDOOR, side: DoubleSide }))
-  cloth.position.set(0.55, 2.06, 0)
-  cloth.name = 'flag'
-  cloth.castShadow = true
-  g.add(cloth)
-  return g
-}
+interface Item { object: Object3D; T: number; off: number; yaw: number; from: number; until: number; size: number; stand: number; walk?: (p: number) => number; spin?: (p: number) => number }
 
-function planeGeometry() {
-  const v = [0, 0, -0.5, -0.32, 0.05, 0.36, -0.05, 0, 0.3, 0, 0, -0.5, 0.05, 0, 0.3, 0.32, 0.05, 0.36, 0, 0, -0.5, -0.05, 0, 0.3, 0, -0.16, 0.3, 0, 0, -0.5, 0, -0.16, 0.3, 0.05, 0, 0.3]
-  const g = new BufferGeometry()
-  g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3))
-  g.computeVertexNormals()
-  return g
-}
-
-interface Item { object: Object3D; t: number; off: number; yaw: number; from: number; to: number; size?: number; h: number }
-
-export const spots = {
-  portal: { t: 1.18, off: -5.1 }, artora: { t: 1.86, off: -3.7 }, ayojon: { t: 2.62, off: 0 },
-  october: { t: 3.42, off: 2.6 }, stride: { t: 4.3, off: 0 }, next: { t: 5.98, off: -3.2 },
-}
+/** Ground kept level under each building: angle, latitude, radius, bare earth. */
 export const patches: Patch[] = [
-  [1.18, -0.36, 0.33, 0.25], [0.52, -0.19, 0.1, 0.2], [3.4, 0, 0.42, 0.05], [1.86, -0.29, 0.2, 0.45], [2.62, 0.18, 0.06, 0.5], [2.62, -0.18, 0.06, 0.5], [5.98, -0.25, 0.14, 0.15],
+  [0.12, -0.55, 0.5, 0.35], [1.25, 0, 0.42, 0.3], [1.12, 0.3, 0.22, 0.3], [1.95, -0.7, 0.42, 0.25], [2.0, 0.25, 0.2, 0.3], [2.35, 0.24, 0.24, 0.3], [2.7, 0.22, 0.2, 0.3],
+  [3.35, -0.27, 0.12, 0.05], [4.95, 0.3, 0.14, 0.2], [0.95, -0.43, 0.38, 0.25], [1.7, -0.29, 0.14, 0.4], [3.0, 0, 0.42, 0.1], [5.2, -0.3, 0.2, 0.3],
 ]
 
 export function createLandmarks(planet: Group) {
   const items: Item[] = []
-  const put = (object: Object3D, t: number, off: number, yaw: number, from: number, to = from + 0.045, size = 1) => {
+  /** `lead` and `trail`: how far before and after him, in radians, the object exists. It comes and goes behind the horizon. */
+  const put = (object: Object3D, T: number, off: number, yaw: number, { size = 1, lead = 2.1, trail = 1.7, from = pAt(T - lead), until = T + trail >= theta(1) ? 2 : pAt(T + trail), stand = 0, walk, spin }: { size?: number; stand?: number; lead?: number; trail?: number; from?: number; until?: number; walk?: (p: number) => number; spin?: (p: number) => number } = {}) => {
     planet.add(object)
-    items.push({ object, t, off, yaw, from, to, size, h: heightAt(normalAt(t, off / R1)) })
+    items.push({ object, T, off, yaw, from, until, size, stand, walk, spin })
     return object
   }
-  const pole = (o: Object3D) => (o.userData.pole = true)
-  put(lander(), 0.52, -2.5, 0.7, -1)
-  put(rover(), 0.2, -1.15, 0.5, -1)
-  put(hall(), 1.18, -5.1, Math.PI / 2, 0.125, 0.175, 0.8)
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++) put(desk(i + r), 0.98 + i * 0.1, -1.75 - r * 0.95, Math.PI / 2, 0.15 + i * 0.006 + r * 0.004, 0.18 + i * 0.006)
-  put(tote(), 1.86, -3.7, 1.15, 0.245, 0.3)
-  put(pandal(), 2.62, 0, 0, 0.37, 0.415)
-  for (let i = 0; i < 5; i++) for (const s of [1, -1]) if (i !== 2) pole(put(lampPole(s), 2.2 + i * 0.21, s * 3.1, 0, 0.36 + i * 0.012))
-  put(junction(), 3.06, 1.75, 0.2, 0.47)
-  const homes: [number, number][] = [[3.2, -2.5], [3.27, 3.0], [3.36, -3.1], [3.43, 2.5], [3.53, -2.4], [3.6, 3.2], [3.38, 4.9], [3.5, -4.7], [3.24, -4.6], [3.58, 5.1]]
-  homes.forEach(([t, off], i) => put(house(i + 11), t, off, off > 0 ? -Math.PI / 2 + 0.2 * (i % 3) : Math.PI / 2 - 0.2 * (i % 3), 0.49 + i * 0.006, 0.515 + i * 0.006))
-  put(ramp(), 4.895, 0, 0, 0.6, 0.62)
-  const land = put(plot(), 5.98, -3.2, 0.9, 0.86, 0.9)
+  const H = Math.PI / 2
+  // Lap one: home.
+  put(cottage(), 0.12, -2.55, H, { from: -1, until: 0.166, size: 0.86, stand: 0.62 })
+  // Lap two: school.
+  put(gate(), LAP2 + 1.25, 0, 0, { lead: 1.6, until: 0.3 })
+  // They stand and watch him to the gate, then turn and walk home.
+  put(family(), LAP2 + 1.04, 1.45, 0.3, { from: pAt(LAP2 - 0.4), until: 0.25, walk: (p) => -1.1 * smooth(0.206, 0.25, p), spin: (p) => Math.PI * smooth(0.1855, 0.1945, p) })
+  put(hall(), LAP2 + 1.95, -5.3, H, { size: 0.8, lead: 1.7, until: 0.34 })
+  for (let i = 0; i < 7; i++) put(bay(1), LAP2 + 2.05 + i * 0.135, 1.95, 0, { lead: 1.4, until: 0.331 })
+  put(lander(), LAP2 + 3.38, -2.7, 0.7, { from: 0.338, until: 0.422 })
+  put(rover(), LAP2 + 3.2, -1.35, 0.5, { from: 0.338, until: 0.422 })
+  for (const [t, off, seed] of [[4.62, 1.75, 3], [4.92, -1.8, 5], [5.2, 1.9, 8]]) put(blankSign(seed), LAP2 + t, off, 0.2, { lead: 1.6 })
+  put(house(14), LAP2 + 4.95, 4.3, -H - 0.3, { lead: 1.8 })
+  put(ramp(), LAP2 + 5.55, 0, 0, { lead: 1.4, trail: 1 })
+  // Lap three: Hyderabad.
+  put(campus(), LAP3 + 0.95, -5.9, H, { lead: 1.6 })
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) put(screenDesk(), LAP3 + 0.76 + i * 0.12, -2.1 - r * 1.15, H, { lead: 1.3 })
+  for (const [t, off, seed, size] of [[0.28, -4.6, 2, 1.3], [1.4, -5.6, 4, 1.1], [0.42, 3.1, 7, 0.55], [2.45, -4.4, 9, 1.2]]) put(boulders(seed), LAP3 + t, off, seed, { size })
+  put(tote(), LAP3 + 1.62, -3.5, 1.15, { size: 0.78 })
+  const homes: [number, number][] = [[1.48, 3.1], [1.62, 3.5], [1.8, 3.0], [1.95, -3.0], [2.0, 3.4], [2.12, -3.2], [2.2, 3.1], [2.32, -3.3], [1.9, 5.3], [2.12, 5.4], [2.05, -5.4]]
+  homes.forEach(([t, off], i) => put(house(i + 11), LAP3 + t, off, off > 0 ? -H + 0.2 * (i % 3) : H - 0.2 * (i % 3), { lead: 1.6 }))
+  const gateway = put(pandal(), LAP3 + 3, 0, 0, { lead: 1.6 })
+  const crest = kite(his).group
+  crest.position.set(0, 5.4, 0.7)
+  crest.scale.setScalar(1.25)
+  gateway.add(crest)
+  for (let i = 0; i < 6; i++) for (const q of [1, -1]) if (i !== 2) put(lampPole(q), LAP3 + 2.58 + i * 0.2, q * 3.1, 0, { lead: 1.5 })
+  put(cottage(), LAP3 + 5.24, -4, H, { size: 0.95, lead: 1.3, stand: 0.4 })
+  for (let i = 0; i < 13; i++) put(pegs(0.082), LAP3 + 5.2 + i * 0.082, 0, 0, { lead: 1.5 })
 
-  const plants = createVegetation(planet, patches, (t, lat, n) => !homes.some(([a, b]) => normalAt(a, b / R1).angleTo(n) < 0.12) && !(t > 3.75 && t < 4.95 && Math.abs(lat) < 0.42))
+  // Flat things that follow the ground: the rice-paste drawing before the puja, and the roads he did not take.
+  const flat = new Group()
+  planet.add(flat)
+  const drawing = alpona(2.42, 3.3)
+  flat.add(drawing.mesh)
+  const soil = new MeshLambertMaterial({ color: 0x9a7854 })
+  const forks = [1, -1, 1].map((q, i) => strip(4.55 + i * 0.3, 5.15 + i * 0.28, (u) => q * (0.03 + 0.46 * u ** 1.4), 1.0, 0.035, soil, 40, 6))
+  flat.add(...forks)
 
-  const PLANES = 34
-  const planes = new InstancedMesh(planeGeometry(), new MeshLambertMaterial({ color: 0xfdfbf4, side: DoubleSide, emissive: 0x55534c }), PLANES)
-  planes.frustumCulled = false
-  planes.castShadow = true
-  planet.add(planes)
-
-  const m = new Matrix4()
-  const pos = new Vector3()
-  const spin = new Quaternion()
+  const plants = createVegetation(planet, patches, (t, lat, n) => !homes.some(([a, b]) => normalAt(a, b / R1).angleTo(n) < 0.12) && !(t > 3.35 && t < 4.95 && Math.abs(lat) < 0.42))
+  const about = new Quaternion()
   const Y = new Vector3(0, 1, 0)
-  for (const it of items) it.object.userData.big = it.object.children.length > 0 && !it.object.userData.pole
-  let lastP = -1
+  const n = new Vector3()
+  const level = new Quaternion()
   return {
-    items, land,
     update(p: number, R: number, time: number, eye: Vector3) {
       plants.update(p, R, eye, time)
-      const night = 0.3 + 0.7 * Math.max(window4(p, 0.36, 0.42, 0.5, 0.54), smooth(0.95, 1, p) * 0.6)
+      const day = light.sun.value.r + light.sun.value.g
+      const night = 1 - 0.75 * smooth(0.5, 2.6, day)
       bulbs.color.setHex(0xffc56b).multiplyScalar(night * (0.96 + 0.04 * Math.sin(time * 3)))
-      panes.color.setHex(0x26343c).lerp(warm, clamp((night - 0.3) / 0.7))
-      // Storybook proportions for the last view, so each landmark reads from far away.
-      const tale = 1 + 0.85 * smooth(0.92, 0.995, p)
-      if (p !== lastP) {
-        for (const it of items) {
-          const k = 1 - (1 - clamp((p - it.from) / (it.to - it.from))) ** 3
-          it.object.visible = k > 0.001
-          if (!it.object.visible) continue
-          const f = frame(it.t, it.off / R)
-          // Starting-moon props keep their size as the ground grows; buildings rise out of it.
-          it.object.position.copy(f.up).multiplyScalar(R * (1 + (it.off ? it.h * smooth(0.1, 0.16, p) : 0)) - (1 - k) * 1.2)
-          it.object.quaternion.copy(f.quaternion).multiply(spin.setFromAxisAngle(Y, it.yaw))
-          it.object.scale.setScalar(lerp(0.2, 1, k) * (it.size ?? 1) * (Math.abs(it.off) < 6 && it.object.userData.big ? tale : 1))
-        }
-        lastP = p
+      panes.color.setHex(0x26343c).lerp(warm, clamp((night - 0.25) / 0.75))
+      for (const it of items) {
+        const k = smooth(it.from, it.from + 0.006, p) * (1 - smooth(it.until - 0.007, it.until, p))
+        it.object.visible = k > 0.001
+        if (!it.object.visible) continue
+        const T = it.T + (it.walk?.(p) ?? 0)
+        const f = frame(T, it.off / R)
+        const h = it.off ? heightAt(normalAt(T, it.off / R, n)) : 0
+        it.object.position.copy(f.up).multiplyScalar(R * (1 + h) - (1 - k) * 1.2)
+        // Small worlds lean their houses a long way over; `stand` brings some back towards upright.
+        it.object.quaternion.copy(f.quaternion)
+        if (it.stand) it.object.quaternion.slerp(level.copy(frame(T).quaternion), it.stand)
+        it.object.quaternion.multiply(about.setFromAxisAngle(Y, it.yaw + (it.spin?.(p) ?? 0)))
+        it.object.scale.setScalar(lerp(0.2, 1, k) * it.size)
       }
-      const out = smooth(0.15, 0.24, p)
-      planes.visible = out > 0
-      if (planes.visible) {
-        const home = frame(1.18, -5.1 / R)
-        for (let i = 0; i < PLANES; i++) {
-          const a = i * 2.399 + time * (0.1 + (i % 5) * 0.012)
-          const wide = (1.5 + (i % 7) * 0.75) * lerp(0.4, 1.25, out)
-          const y = 3.6 + (i % 6) * 0.62 + Math.sin(time * 0.6 + i) * 0.2
-          pos.copy(home.up).multiplyScalar(R + y * lerp(0.5, 1, out)).addScaledVector(home.right, Math.cos(a) * wide).addScaledVector(home.back, Math.sin(a) * wide)
-          spin.setFromAxisAngle(Y, -a + Math.PI)
-          m.compose(pos, home.quaternion.clone().multiply(spin), new Vector3().setScalar(out * (0.75 + (i % 3) * 0.18)))
-          planes.setMatrixAt(i, m)
-        }
-        planes.instanceMatrix.needsUpdate = true
-      }
-      const flag = land.getObjectByName('flag') as Mesh
-      if (land.visible) {
-        const a = flag.geometry.attributes.position
-        for (let i = 0; i < a.count; i++) {
-          const x = a.getX(i) + 0.525
-          a.setZ(i, Math.sin(x * 6 - time * 4) * 0.09 * x)
-        }
-        a.needsUpdate = true
-        flag.geometry.computeVertexNormals()
-      }
+      flat.scale.setScalar(R)
+      drawing.mesh.visible = p > 0.79 && p < 0.9
+      drawing.drawn.value = clamp((theta(p) - LAP3 + 0.55 - 2.42) / 0.88, 0, 1.05)
+      for (const f of forks) f.visible = p > 0.46 && p < 0.6
     },
   }
 }

@@ -8,7 +8,7 @@ import { createScarf } from './scarf'
 import { createPerson, loadPerson, type Life, type PersonParts } from './person'
 
 /** What he does while nobody scrolls: `idle` stops and turns to you, `yaw` and `pitch` point at you, `wave` lifts a hand. */
-export interface Alive { idle: number; yaw: number; pitch: number; wave: number; foot: number; wind: number }
+export interface Alive { idle: number; yaw: number; pitch: number; wave: number; foot: number; wind: number; mood?: number }
 const riding: Alive = { idle: 0, yaw: 0, pitch: 0, wave: 0, foot: 0, wind: 1 }
 /** Eyelids: a quick blink every few seconds, sometimes two. */
 const blinkAt = (t: number) => {
@@ -223,9 +223,9 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       const chest = way * Math.min(1.05, far * 0.36)
       const eyes = way * Math.min(0.34, Math.max(0, far - 0.25) * 0.15)
       const crown = twist - hips - chest - eyes
-      person.gaze(eyes, -alive.pitch * idle * 0.5)
+      person.gaze(eyes, alive.pitch * idle * 0.35)
       // Seeing you: brows up for a moment, then a smile that stays.
-      person.face(blinkAt(time), clamp(0.15 + 0.45 * idle + 0.5 * open), alive.wind, time, clamp(0.55 * idle + 0.45 * alive.wave + 0.7 * open))
+      person.face(blinkAt(time), clamp(0.15 + 0.45 * idle + 0.5 * open + (alive.mood ?? 0), -0.5, 1), alive.wind, time, clamp(0.55 * idle + 0.45 * alive.wave + 0.7 * open))
       nod += alive.pitch * idle
       look *= 1 - idle
       work *= 1 - idle

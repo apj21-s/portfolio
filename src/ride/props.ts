@@ -13,7 +13,7 @@ const RED = 0xa10f26
 export function cottage() {
   const g = new Group()
   const k = new Kit().of('plaster', 0.5)
-  k.box([3, 0.24, 2.3], 0x8f5a44, [0, 0.1, 0.1]).box([2.7, 1.5, 1.7], 0xe8d2a4, [0, 0.95, 0])
+  k.box([3, 1.3, 2.3], 0x8f5a44, [0, -0.43, 0.1]).box([2.7, 1.5, 1.7], 0xe8d2a4, [0, 0.95, 0])
   k.box([2.74, 0.2, 1.74], 0xb0523a, [0, 0.32, 0])
   k.of('tiles', 1).add(new ConeGeometry(1, 1, 4, 1), 0xa5583c, [0, 2.12, 0], [0, Math.PI / 4, 0], [2.35, 0.95, 1.75]).of('wood', 1)
   k.box([0.6, 1.08, 0.06], 0x4d3524, [0.62, 0.8, 0.86]).box([0.72, 0.07, 0.1], 0x2f5d4a, [0.62, 1.38, 0.87])
@@ -35,7 +35,7 @@ export function gate() {
   const wall = 0xe3d3ae, trim = 0xf3ead6
   for (const s of [-1, 1]) {
     k.box([0.8, 4.6, 0.8], wall, [s * 1.9, 2.3, 0]).box([0.98, 0.16, 0.98], trim, [s * 1.9, 0.5, 0]).box([0.98, 0.18, 0.98], trim, [s * 1.9, 4.1, 0]).ball(0.34, trim, [s * 1.9, 5.05, 0], 1, 2)
-    k.box([2.6, 1.5, 0.3], 0xd9b45a, [s * 3.6, 0.75, 0]).box([2.7, 0.12, 0.42], trim, [s * 3.6, 1.54, 0])
+    k.box([2.6, 4.5, 0.3], 0xd9b45a, [s * 3.6, -0.75, 0]).box([2.7, 0.12, 0.42], trim, [s * 3.6, 1.54, 0])
     k.of()
     for (let i = 0; i < 8; i++) k.rod([s * (1.46 - 0.02 * i), 0.15, -0.12 - i * 0.16], [s * (1.46 - 0.02 * i), 2.3 + 0.35 * Math.sin((i / 7) * Math.PI), -0.12 - i * 0.16], 0.018, 0x23272b, 5)
     for (const y of [0.3, 1.3, 2.25]) k.rod([s * 1.46, y, -0.1], [s * 1.31, y, -1.28], 0.024, 0x23272b, 5)
@@ -326,7 +326,7 @@ export function table() {
   const g = new Group()
   const k = new Kit().of('wood', 0.07)
   k.box([58, 1.3, 40], 0x9a6c42, [0, -0.65, 0])
-  k.of('wood', 0.1).add(new TorusGeometry(6.2, 0.8, 10, 40), 0x5f4128, [0, 0.7, 0], [Math.PI / 2, 0, 0])
+  k.of('wood', 0.1).add(new TorusGeometry(4.4, 0.8, 10, 40), 0x5f4128, [0, 0.7, 0], [Math.PI / 2, 0, 0])
   for (const [x, z] of [[-26, 16], [26, 16]]) k.box([2, 30, 2], 0x7a5230, [x, -16, z])
   k.of().rod([15, 0.45, 13], [24, 0.45, 9], 0.42, 0xe0a63a, 6).add(new ConeGeometry(0.42, 1.3, 6), 0xe8cfa2, [14.4, 0.45, 13.27], [0, 0.42, Math.PI / 2])
   g.add(k.mesh())

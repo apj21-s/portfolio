@@ -192,9 +192,9 @@ export function createSky() {
       const down = smooth(0.327, 0.352, p)
       const early = p < 0.09
       moon.visible = early || (p > 0.32 && p < 0.353)
-      if (early) moon.position.set(13, 15 + smooth(0.05, 0.085, p) * 60, 14)
+      if (early) moon.position.set(-35.5, 3.4 + smooth(0.045, 0.085, p) * 50, -44)
       else moon.position.set(lerp(-9, 0, down), lerp(20, -15, down), lerp(-64, -26, down))
-      moon.scale.setScalar(early ? 5.4 : lerp(6, 13, down))
+      moon.scale.setScalar(early ? 4.6 : lerp(6, 13, down))
       moon.rotation.set(0.3, 0.8 + p * 3, 0)
     },
   }
