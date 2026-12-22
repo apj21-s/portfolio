@@ -52,7 +52,7 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
       else rolled = time * 0.9
       then = time
       // The camera sits on +z; undo the turntable to find it from his side.
-      const yaw = clamp(Math.atan2(Math.sin(Math.PI - turn), Math.cos(Math.PI - turn)), -2.1, 2.1)
+      const yaw = clamp(Math.atan2(Math.sin(Math.PI - turn), Math.cos(Math.PI - turn)), -3.05, 3.05)
       const hello = act === null ? beat : 7
       rider.update(rolled, 0, 0.12 * Math.sin(time * 0.5), 0, 1, time, 0, 0, { idle: pause, yaw, pitch: 0.05, wave: pause * smooth(5.6, 6.2, hello) * (1 - smooth(8.6, 9.2, hello)), foot: pause, wind: lerp(1, 0.25, pause) })
       stand.rotation.y = turn

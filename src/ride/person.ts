@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, DoubleSide, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector3, Vector4, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
+import { CanvasTexture, Color, DoubleSide, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clamp, lerp } from './track'
 
@@ -102,7 +102,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
   const u = {
     uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() },
     // Living face: eyelids and mouth corners move in the shader. uEye is one eye's centre and radius, uMouth the mouth's centre and half width.
-    uEye: { value: new Vector4() }, uMouth: { value: new Vector4() }, uBlink: { value: 0 }, uSmile: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
+    uEye: { value: new Vector4() }, uMouth: { value: new Vector4() }, uGaze: { value: new Vector2() }, uBlink: { value: 0 }, uSmile: { value: 0 }, uLift: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
     uKantha: { value: lotus() as Texture }, uTail: { value: 0 }, uCloth: { value: cloth },
     uChest: { value: new Vector3(j.spine_03[2][1], j.neck_01[2][1], j.neck_01[2][2]) },
   }
@@ -161,7 +161,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             }`)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
-            ${head} ${CUT} uniform float uBeard, uYoung;
+            ${head} ${CUT} uniform float uBeard, uYoung, uLift;
             float soft(float d, float w) { return 1. - smoothstep(-w, w, d); }
             float hash2(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
             float value(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1., 0.)), f.x), mix(hash2(i + vec2(0., 1.)), hash2(i + vec2(1., 1.)), f.x), f.y); }
@@ -178,19 +178,20 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             float brow(vec3 r) {
               vec2 e = vec2(abs(r.x) - ${n3(f.eye[0])}, r.y - ${n3(f.eye[1])}) / ${n3(f.r)};
               float t = clamp((e.x + 1.0) / 2.70, 0., 1.);
-              float mid = 1.02 + .20 * uYoung + .15 * smoothstep(0., .60, t) - .34 * smoothstep(.60, 1., t);
-              float thick = mix(.25, .33, smoothstep(0., .3, t)) * (1. - .80 * smoothstep(.45, 1., t));
-              float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.12, -.66, e.x) * (1. - smoothstep(1.42, 1.74, e.x));
+              // A relaxed brow: soft where it starts, highest past the middle, thin at the end.
+              float mid = 1.16 + .10 * uYoung + uLift * mix(.30, .20, t) + .17 * sin(min(1., t / .62) * 1.5708) - .36 * smoothstep(.60, 1., t);
+              float thick = mix(.11, .27, smoothstep(0., .30, t)) * (1. - .82 * smoothstep(.52, 1., t));
+              float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.15, -.50, e.x) * (1. - smoothstep(1.36, 1.76, e.x));
               float lay = mix(1.15, -.25, smoothstep(.0, .55, t));
               return body * mix(.72, 1., hairs(vec2(abs(r.x), r.y), lay)) * step(0., r.z);
             }
             float beard(vec3 r) {
               float x = abs(r.x), M = ${n3(f.half)}, k = x / M, D = ${n3(f.lip[1] - f.chin)};
               float up = (r.y - ${n3(f.top)}) / 1.14 - .0085 * smoothstep(.3, 1.1, k) + .001, low = (r.y - ${n3(f.lip[1])}) / D, back = (${n3(f.lip[2])} - r.z) / 1.14;
-              float mid = .0062 - .0012 * smoothstep(0., .7, k) - .0135 * smoothstep(.95, 1.75, k);
-              float thick = mix(.0052, .0066, smoothstep(.05, .4, k)) * (1. - .45 * smoothstep(1.1, 1.8, k));
-              float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.50, 1.80, k)) * mix(.72, 1., smoothstep(.02, .22, k)) * step(back, .040);
-              float soul = soft(k - .26, .16) * soft(abs(low + .30) - .13, .09) * .62 * step(back, .03);
+              float mid = .0056 - .0006 * smoothstep(0., .7, k) - .0040 * smoothstep(.85, 1.35, k);
+              float thick = mix(.0034, .0052, smoothstep(.04, .34, k)) * (1. - .78 * smoothstep(.55, 1.28, k));
+              float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.12, 1.34, k)) * mix(.60, .94, smoothstep(.02, .22, k)) * step(back, .040);
+              float soul = soft(k - .10, .24) * soft(abs(low + .30) - .06, .16) * .42 * step(back, .03);
               // Chin beard: full under the lip of the chin, thinning along the jaw up to the ear.
               float top = -.58 - .10 * smoothstep(.2, 1.1, k) + 3.4 * max(0., back - .030) + 16. * max(0., back - .088);
               float jaw = soft(low - top, .12 + 1.2 * max(0., back - .02)) * smoothstep(-1.55, -1.18, low - 3.6 * max(0., back - .02)) * mix(.97, .60, smoothstep(.010, .060, back)) * (1. - smoothstep(.100, .122, back));
@@ -211,9 +212,9 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               float nose = 1. - smoothstep(0., .019, length(vRest - vec3(${f.tip.map(n3).join(', ')})));
               skin = mix(skin, skin * vec3(1.22, .80, .74), cheek * mix(.75, .45, uBeard) + nose * .45);
               float hairy = 0.;
-              skin *= 1. - .20 * smoothstep(1.95, 1.05, d);
+              skin *= 1. - .10 * smoothstep(1.95, 1.05, d);
               float over = smoothstep(-.10, .22, e.y);
-              skin *= 1. - .34 * over * soft(abs(d - 1.30) - .035, .055) * smoothstep(1.2, .5, abs(e.x));
+              skin *= 1. - .16 * over * soft(abs(d - 1.30) - .035, .055) * smoothstep(1.2, .5, abs(e.x));
               skin = mix(skin, vec3(.012, .008, .007), (1. - smoothstep(1.035, 1.115, d)) * mix(.42, .96, over) * step(0., e.z));
               // Lips: two soft masses, darker along the edge, with a dry shine on the lower one.
               float lip = vColor.r;
@@ -424,6 +425,14 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
       s.roughness = 0.12
       s.onBeforeCompile = (p) => {
         rest(p)
+        // Each ball turns in its socket, so he can meet your eyes.
+        p.vertexShader = p.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec4 uEye; uniform vec2 uGaze;')
+          .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
+            { vec3 o = vec3(sign(transformed.x) * uEye.x, uEye.yz), d = transformed - o; float a = uGaze.x, b = uGaze.y;
+              d.yz = vec2(d.y * cos(b) - d.z * sin(b), d.z * cos(b) + d.y * sin(b));
+              d.xz = vec2(d.x * cos(a) + d.z * sin(a), d.z * cos(a) - d.x * sin(a));
+              transformed = o + d; }`)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', `#include <common>\n${head}`)
           .replace('#include <color_fragment>', /* glsl */ `
@@ -480,12 +489,15 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
       u.uWipe.value = o % 1
     },
     /** Eyelids, smile and wind in the hair; all run from 0 to 1. */
-    face(blink: number, smile: number, wind: number, time: number) {
+    face(blink: number, smile: number, wind: number, time: number, lift = 0) {
+      u.uLift.value = lift
       u.uBlink.value = blink
       u.uSmile.value = smile
       u.uWind.value = wind
       u.uTime.value = time
     },
+    /** Turns the eyes, in radians: sideways and up. */
+    gaze(yaw: number, pitch: number) { u.uGaze.value.set(yaw, -pitch) },
     tint: new Color(),
   }
 }

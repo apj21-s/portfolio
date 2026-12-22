@@ -216,8 +216,16 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       scarf.update(drape, 0.72 + 0.28 * open, d, time)
 
       const { idle, foot } = alive
+      // A look over the shoulder is shared out: hips, chest, neck, head, and the eyes finish it.
       const twist = alive.yaw * idle
-      person.face(blinkAt(time), clamp(0.12 + 0.75 * idle + 0.5 * open), alive.wind, time)
+      const far = Math.abs(twist), way = Math.sign(twist)
+      const hips = way * smooth(0.4, 2.8, far) * 0.8
+      const chest = way * Math.min(1.05, far * 0.36)
+      const eyes = way * Math.min(0.34, Math.max(0, far - 0.25) * 0.15)
+      const crown = twist - hips - chest - eyes
+      person.gaze(eyes, -alive.pitch * idle * 0.5)
+      // Seeing you: brows up for a moment, then a smile that stays.
+      person.face(blinkAt(time), clamp(0.2 + 0.6 * idle + 0.5 * open), alive.wind, time, clamp(0.55 * idle + 0.45 * alive.wave + 0.7 * open))
       nod += alive.pitch * idle
       look *= 1 - idle
       work *= 1 - idle
@@ -231,18 +239,18 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       // Stopped: off the saddle, one foot on the ground, weight shifting a little.
       const down = foot * (1 - sit) * (1 - open)
       P.pelvis.lerp(new Vector3(0.05 + Math.sin(time * 0.9) * 0.008, 0.90, -0.13), down)
-      Q.pelvis = turn(X, lerp(lerp(0.16, 0.02, open), 0.1, sit)).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
+      Q.pelvis = turn(Y, hips * (1 - sit)).multiply(turn(X, lerp(lerp(0.16, 0.02, open), 0.1, sit))).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
       bones.pelvis.position.copy(P.pelvis).sub(P[pelvisLocal.name] ?? new Vector3()).applyQuaternion((Q[pelvisLocal.name] ?? new Quaternion()).clone().invert())
       bones.pelvis.quaternion.copy(Q[pelvisLocal.name] ?? new Quaternion()).invert().multiply(Q.pelvis)
       const bow = lerp(lerp(0.05, -0.06, open), 0.13 - nod * 0.08, sit)
       for (const n of ['spine_01', 'spine_02', 'spine_03']) {
         place(n)
-        place(n, turn(Y, twist * 0.13).multiply(turn(X, bow + breath * 0.006)).multiply(turn(Y, -push * 0.018)).multiply(turn(new Vector3(0, 0, 1), -push * 0.02)).multiply(Q[n]))
+        place(n, turn(Y, chest / 3).multiply(turn(X, bow * (1 - 0.6 * idle) + breath * 0.006)).multiply(turn(Y, -push * 0.018)).multiply(turn(new Vector3(0, 0, 1), -push * 0.02)).multiply(Q[n]))
       }
       place('neck_01')
-      place('neck_01', turn(Y, twist * 0.22).multiply(turn(X, lerp(-0.1, -0.08, open) + 0.22 * sit - nod * 0.3)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
+      place('neck_01', turn(Y, crown * 0.42).multiply(turn(X, lerp(-0.1, -0.08, open) + 0.22 * sit - nod * 0.3)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
       place('head')
-      place('head', turn(Y, look * 0.6 + twist * 0.39 + Math.sin(time * 0.7) * 0.02).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * sit - nod * 0.4)).multiply(Q.head))
+      place('head', turn(Y, look * 0.6 + crown * 0.58 + Math.sin(time * 0.7) * 0.02).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * sit - nod * 0.4)).multiply(Q.head))
 
       limbs.forEach((L, i) => {
         const { side: s, e } = L
@@ -257,8 +265,9 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
         const wrist = grip.lerp(wide, open).lerp(brush, sit)
         const hello = alive.wave * (Math.sign(alive.yaw || 1) === s ? 1 : 0)
         const facing = turn(Y, alive.yaw)
-        if (hello > 0) wrist.lerp(P[up].clone().add(new Vector3(s * 0.20, 0.17, 0)).add(new Vector3(0, 0, 0.27).applyQuaternion(turn(Y, alive.yaw * 0.8))), hello)
-        const elbow = joint(P[up], wrist, L.upper, L.fore, new Vector3(s * lerp(0.75, 0.1, open), lerp(-0.8, -1, open), lerp(-0.45, -0.2, open)))
+        // The hand goes up beside his face as you see it, never across it.
+        if (hello > 0) wrist.lerp(P[up].clone().add(new Vector3(s * 0.27, 0.27, 0.12).applyQuaternion(facing)), hello)
+        const elbow = joint(P[up], wrist, L.upper, L.fore, new Vector3(s * lerp(0.75, 0.1, open), lerp(-0.8, -1, open), lerp(-0.45, -0.2, open)).lerp(new Vector3(s * 0.7, -1, -0.1).applyQuaternion(facing), hello))
         const upDir = elbow.clone().sub(P[up])
         const foreDir = wrist.clone().sub(elbow)
         const hinge = (dir: Vector3) => (open > 0.5 ? new Vector3(0, -1, -0.2) : back).clone().addScaledVector(dir.clone().normalize(), -0.001)
