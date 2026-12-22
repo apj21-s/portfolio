@@ -61,7 +61,8 @@ export function createRider({ human, bike }: RiderParts, env: Texture) {
       s.metalness = 0
       if (s.transparent || (s as Material).name === 'hair') {
         s.transparent = false
-        s.alphaTest = s.name === 'hair' ? 0.35 : 0.5
+        s.alphaTest = 0.4
+        s.alphaToCoverage = true
         s.side = DoubleSide
         s.depthWrite = true
       }

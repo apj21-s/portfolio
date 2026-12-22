@@ -54,9 +54,9 @@ export function createSky() {
           float a = smoothstep(-.34, .5, d.y);
           vec3 c = mix(low, top, a);
           c += low * pow(max(0., dot(d, sunDir)), 5.) * .22;
-          c += (h(gl_FragCoord.xy) - .5) / 255.;
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
+          gl_FragColor.rgb += (h(gl_FragCoord.xy) - .5) / 255.; // hides banding, too faint to see as grain
         }`,
     })
   )

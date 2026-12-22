@@ -14,7 +14,6 @@ let speed = 0
 let ratio = 1
 let playing = false
 let last = 0
-const slow: number[] = []
 
 const goal = () => {
   const box = track.getBoundingClientRect()
@@ -22,17 +21,45 @@ const goal = () => {
 }
 const size = () => ride?.resize(canvas.clientWidth, canvas.clientHeight, ratio)
 
-/** Lowers the resolution when frames run long. It never raises it again, so the picture does not flicker. */
+/**
+ * Sharpness first: the picture never goes below one full pixel per screen pixel on ordinary displays.
+ * It starts sharper than that, steps down only when many frames in a row are late, and climbs back when they are not.
+ */
+const pixels = () => innerWidth * innerHeight
+const floor = () => Math.min(1, Math.sqrt(2_200_000 / pixels()))
+const top = () => Math.max(floor(), Math.min(Math.max(devicePixelRatio, 1.5), 2, Math.sqrt(2_600_000 / pixels())))
+let ceiling = 9
+let refresh = 1000 / 60
+let warm = 0
+let late = 0
+let frames = 0
+let bad = 0
+let good = 0
 function watch(ms: number) {
-  if (ms > 200) return // tab switch or a one-off stall
-  slow.push(ms)
-  if (slow.length < 30) return
-  // The average counts missed frames, which the eye notices more than a small loss of sharpness.
-  const mean = slow.reduce((a, b) => a + b) / slow.length
-  slow.length = 0
-  if (mean > 18.6 && ratio > 0.5) {
-    ratio = Math.max(0.5, ratio * (mean > 26 ? 0.8 : 0.9))
-    size()
+  // Loading and returning to the tab cause short stalls that say nothing about the machine.
+  if (++warm < 90 || ms > 200) return
+  refresh = Math.min(refresh, Math.max(ms, 1000 / 144))
+  frames++
+  if (ms > Math.max(refresh, 1000 / 60) * 1.45) late++
+  if (frames < 60) return
+  const share = late / frames
+  frames = late = 0
+  if (share > 0.3) {
+    good = 0
+    if (++bad >= 2 && ratio > floor()) {
+      bad = 0
+      ceiling = ratio * 0.95
+      ratio = Math.max(floor(), ratio * 0.85)
+      size()
+    }
+  } else {
+    bad = 0
+    const best = Math.min(top(), ceiling)
+    if (share < 0.05 && ++good >= 4 && ratio < best && Math.abs(speed) < 0.002) {
+      good = 0
+      ratio = Math.min(best, ratio * 1.15)
+      size()
+    }
   }
 }
 
@@ -94,7 +121,13 @@ async function start() {
     return
   }
   if (stills) return void Object.assign(window, { ride })
-  ratio = Math.min(devicePixelRatio, 1.5, Math.sqrt(1_500_000 / (innerWidth * innerHeight)))
+// Draw a few places once, very small, so every material is ready before the first scroll.
+  ride.resize(96, 60, 1)
+  for (const p of [0.14, 0.33, 0.45, 0.56, 0.66, 0.83, 1]) {
+    ride.draw(p, 0)
+    await new Promise(requestAnimationFrame)
+  }
+  ratio = top()
   size()
   requestAnimationFrame((t) => {
     last = before = t
@@ -124,5 +157,8 @@ play.addEventListener('click', () => {
 // Any deliberate scroll hands control back to the reader.
 for (const e of ['wheel', 'touchmove'] as const) addEventListener(e, () => playing && setPlaying(false), { passive: true })
 addEventListener('keydown', (e) => playing && /^(Arrow|Page|Home|End| $)/.test(e.key) && e.target !== play && setPlaying(false))
-addEventListener('resize', size)
+addEventListener('resize', () => {
+  ratio = Math.min(top(), Math.max(floor(), ratio))
+  size()
+})
 apply()
