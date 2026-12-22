@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Matrix4 } from 'three'
 import { clamp, lerp, smooth } from './track'
 import { createKidBike } from './kidbike'
+import { createKurta } from './kurta'
 import { createScarf } from './scarf'
 import { createPerson, loadPerson, type Life, type PersonParts } from './person'
 
@@ -145,6 +146,9 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
 
   const scarf = createScarf(person.neck, env)
   person.wear(scarf.root)
+  const kurta = createKurta(person.kurta, env)
+  person.wear(kurta.root)
+  metals.push(...kurta.materials)
   let drape = 0
   const first = createKidBike(env)
   metals.push(first.material)
@@ -175,6 +179,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
         inner.position.z = -0.08 * size
       }
       learn = training
+      kurta.root.visible = life.outfit < 0.5
       if (big !== grown) {
         grown = big
         sized(first.root, 1 - clamp((big - 0.44) / 0.1))

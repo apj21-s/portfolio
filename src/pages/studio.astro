@@ -34,7 +34,20 @@ import Base from '../layouts/Base.astro'
   const size = () => s.resize(innerWidth, innerHeight, Math.min(2, Math.max(1.25, devicePixelRatio)))
   if (new URLSearchParams(location.search).has('stills')) Object.assign(window, { studio: s })
   else {
-    let turn = 0.6, spin = true, close = 0, want = 0, age = 0, growing = false, last = 0
+    // Keeps your place when a new version arrives, then looks for the next one.
+    const saved = JSON.parse(sessionStorage.getItem('studio') ?? '{}')
+    if (saved.age !== undefined) dial.value = String(saved.age)
+    const base = document.body.dataset.base ?? '/'
+    const version = () => fetch(`${base}version.txt`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
+    const mine = await version()
+    if (mine) setInterval(async () => {
+      const now = await version()
+      if (!now || now === mine) return
+      sessionStorage.setItem('studio', JSON.stringify({ age: +dial.value, turn, spin, want }))
+      location.reload()
+    }, 2500)
+    let turn = saved.turn ?? 2.7, spin = saved.spin ?? true, close = saved.want ?? 0, want = close, age = +dial.value, growing = false, last = 0
+    face.setAttribute('aria-pressed', String(!!want))
     size()
     addEventListener('resize', size)
     canvas.addEventListener('pointerdown', (e) => { spin = false; canvas.setPointerCapture(e.pointerId) })

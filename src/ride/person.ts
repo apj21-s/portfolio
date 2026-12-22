@@ -5,7 +5,7 @@ import { clamp, lerp } from './track'
 type V3 = [number, number, number]
 /** Landmarks of the grown face, in metres; brows and beard are drawn from these. */
 interface Face { scalp: V3; eye: V3; r: number; lip: V3; top: number; half: number; chin: number; tip: V3; neck: number }
-interface Shape { face: Face; size: V3; joints: Record<string, [V3, V3, V3]> }
+interface Shape { face: Face; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
 export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture }
 
 /** One moment of a life. Ages and hair run 0 (small boy), 1 (school), 2 (now). */
@@ -13,7 +13,7 @@ export interface Life {
   age: number
   hair: number
   beard: number
-  /** 0 red-bordered panjabi, 1 uniform of class 5 to 10, 2 uniform of class 11 and 12, 3 black jacket, cream tee and scarf. Between two, the new one is drawn down from the collar. */
+  /** 0 red-bordered panjabi, 1 uniform of class 5 to 10, 2 uniform of class 11 and 12, 3 printed shirt over a navy polo, and a scarf. Between two, the new one is drawn down from the collar. */
   outfit: number
 }
 
@@ -66,13 +66,12 @@ function lotus() {
 export function createPerson({ scene, shape, cloth }: PersonParts) {
   const j = shape.joints
   const u = {
-    uBeard: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
+    uBeard: { value: 0 }, uYoung: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
     uKantha: { value: lotus() as Texture }, uTail: { value: 0 }, uCloth: { value: cloth },
     uChest: { value: new Vector3(j.spine_03[2][1], j.neck_01[2][1], j.neck_01[2][2]) },
   }
   const wrist = Math.abs(j.hand_l[2][0]) - 0.012
   const short = lerp(Math.abs(j.upperarm_l[2][0]), Math.abs(j.lowerarm_l[2][0]), 0.72)
-  const elbow = Math.abs(j.lowerarm_l[2][0]) + 0.030
   const ankle = j.foot_l[2][1] - 0.02
   const knee = j.calf_l[2][1] + 0.07
   const meshes: SkinnedMesh[] = []
@@ -90,7 +89,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
   const CUT = /* glsl */ `
     uniform float uOutfit, uWipe; uniform vec3 uChest;
     float outfitAt(float y) { return y > mix(uChest.y + .12, ${(ankle - 0.05).toFixed(3)}, uWipe) ? floor(uOutfit) + 1. : floor(uOutfit); }
-    float sleeveOf(float k) { return k > 2.5 ? ${elbow.toFixed(4)} : k < .5 || k > 1.5 ? ${wrist.toFixed(4)} : ${short.toFixed(4)}; }
+    float sleeveOf(float k) { return k > 2.5 ? ${(short + 0.012).toFixed(4)} : k < .5 || k > 1.5 ? ${wrist.toFixed(4)} : ${short.toFixed(4)}; }
     float hemOf(float k) { return k < 1.5 ? ${knee.toFixed(4)} : ${ankle.toFixed(4)}; }`
   const rest = (s: { vertexShader: string }) =>
     (s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying vec2 vMark; varying vec2 vPart;\n#ifdef PART\nattribute vec2 uv1;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vMark = uv;\n#ifdef PART\nvPart = uv1;\n#endif'))
@@ -104,14 +103,14 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
     s.color.set(0xffffff)
     s.vertexColors = true
     if (m.name === 'body') {
-      s.roughness = 0.47
+      s.roughness = 0.56
       s.side = DoubleSide
       s.onBeforeCompile = (p) => {
         Object.assign(p.uniforms, u)
         rest(p)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
-            ${head} ${CUT} uniform float uBeard;
+            ${head} ${CUT} uniform float uBeard, uYoung;
             float soft(float d, float w) { return 1. - smoothstep(-w, w, d); }
             float hash2(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
             float value(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1., 0.)), f.x), mix(hash2(i + vec2(0., 1.)), hash2(i + vec2(1., 1.)), f.x), f.y); }
@@ -127,18 +126,18 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             }
             float brow(vec3 r) {
               vec2 e = vec2(abs(r.x) - ${n3(f.eye[0])}, r.y - ${n3(f.eye[1])}) / ${n3(f.r)};
-              float t = clamp((e.x + 1.02) / 2.75, 0., 1.);
-              float mid = 1.36 + .30 * smoothstep(0., .60, t) - .52 * smoothstep(.60, 1., t);
-              float thick = mix(.30, .40, smoothstep(0., .3, t)) * (1. - .80 * smoothstep(.45, 1., t));
-              float body = soft(abs(e.y - mid) - thick, .13) * smoothstep(-1.16, -.86, e.x) * (1. - smoothstep(1.45, 1.80, e.x));
+              float t = clamp((e.x + .84) / 2.34, 0., 1.);
+              float mid = 1.16 + .20 * smoothstep(0., .62, t) - .36 * smoothstep(.62, 1., t);
+              float thick = mix(.24, .31, smoothstep(0., .3, t)) * (1. - .80 * smoothstep(.45, 1., t));
+              float body = soft(abs(e.y - mid) - thick, .13) * smoothstep(-.94, -.70, e.x) * (1. - smoothstep(1.30, 1.58, e.x));
               float lay = mix(1.15, -.25, smoothstep(.0, .55, t));
               return body * mix(.72, 1., hairs(vec2(abs(r.x), r.y), lay)) * step(0., r.z);
             }
             float beard(vec3 r) {
               float x = abs(r.x), M = ${n3(f.half)}, k = x / M;
-              float up = r.y - ${n3(f.top)}, low = r.y - ${n3(f.lip[1])}, back = ${n3(f.lip[2])} - r.z;
+              float up = (r.y - ${n3(f.top)}) / 1.14 - .0085 * smoothstep(.3, 1.1, k) + .001, low = (r.y - ${n3(f.lip[1])}) / 1.14 - .004 * smoothstep(.3, 1.2, k), back = (${n3(f.lip[2])} - r.z) / 1.14;
               float mid = .0066 - .0016 * smoothstep(0., .7, k) - .0118 * smoothstep(.72, 1.36, k);
-              float thick = mix(.0044, .0058, smoothstep(.05, .4, k)) * (1. - .55 * smoothstep(.85, 1.40, k));
+              float thick = mix(.0032, .0046, smoothstep(.05, .4, k)) * (1. - .55 * smoothstep(.85, 1.40, k));
               float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.24, 1.50, k)) * mix(.55, 1., smoothstep(.02, .22, k)) * step(back, .040);
               float soul = soft(k - .24, .14) * soft(abs(low + .0092) - .0042, .0024) * .60 * step(back, .03);
               float top = -.0165 - .0040 * smoothstep(.5, 1.2, k) + .13 * max(0., back - .035) + .75 * max(0., back - .094);
@@ -150,35 +149,39 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             float ax = abs(vRest.x), on = outfitAt(vRest.y), uSleeve = sleeveOf(on), uHem = hemOf(on);
             bool face = vColor.b > .5;
             if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .2 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
-            vec3 skin = vec3(.285, .126, .064);
-            float gloss = 0.;
+            vec3 skin = mix(vec3(.340, .152, .076), vec3(.440, .200, .104), uYoung);
+            float gloss = 0., dull = 0.;
             if (face) {
               vec3 e = (vec3(ax, vRest.yz) - vec3(${f.eye.map(n3).join(', ')})) / ${n3(f.r)};
               float d = length(e);
               // Warmer where blood runs close to the surface, deeper round the eyes.
               float cheek = 1. - smoothstep(0., .034, length((vec3(ax, vRest.yz) - vec3(.047, ${n3(f.tip[1] + 0.004)}, .128)) * vec3(1., 1.15, .6)));
               float nose = 1. - smoothstep(0., .019, length(vRest - vec3(${f.tip.map(n3).join(', ')})));
-              skin = mix(skin, vec3(.375, .125, .070), cheek * .42 + nose * .34);
+              skin = mix(skin, skin * vec3(1.22, .80, .74), cheek * mix(.75, .45, uBeard) + nose * .45);
+              float hairy = 0.;
               skin *= 1. - .20 * smoothstep(1.95, 1.05, d);
               float over = smoothstep(-.10, .22, e.y);
               skin *= 1. - .34 * over * soft(abs(d - 1.30) - .035, .055) * smoothstep(1.2, .5, abs(e.x));
               skin = mix(skin, vec3(.012, .008, .007), (1. - smoothstep(1.035, 1.115, d)) * mix(.42, .96, over) * step(0., e.z));
               // Lips: two soft masses, darker along the edge, with a dry shine on the lower one.
               float lip = vColor.r;
-              skin = mix(skin, vec3(.215, .076, .058), smoothstep(.12, .75, lip) * .88);
+              skin = mix(skin, vec3(.250, .082, .056), smoothstep(.12, .75, lip) * .66);
+              // The line where the lips meet, carried out into the corners of the smile.
+              skin *= 1. - .55 * smoothstep(.62, .95, 1. - abs(vRest.y - ${n3((f.top + f.lip[1]) / 2)}) / .0016) * step(.4, lip) * 0.;
               gloss = smoothstep(.5, 1., lip) * step(vRest.y, ${n3((f.top + f.lip[1]) / 2)});
-              skin = mix(skin, vec3(.016, .011, .010), clamp(brow(vRest) * 1.05, 0., .96));
+              { float b = clamp(brow(vRest) * 1.05, 0., .96); skin = mix(skin, vec3(.020, .012, .009), b); hairy = max(b, beard(vRest) * uBeard); }
               skin = mix(skin, vec3(.018, .012, .011), clamp(beard(vRest) * uBeard, 0., .93));
+              dull = hairy;
               vec3 s = normalize(vRest - vec3(0., ${n3(f.scalp[1])}, ${n3(f.scalp[2])}));
               float el = degrees(asin(s.y)), az = degrees(atan(abs(s.x), s.z));
               skin = mix(skin, vec3(.011, .008, .007), smoothstep(-3., 4., el - hairline(az)) * .97);
             }
             skin *= mix(vec3(.46, .30, .26), vec3(1.), smoothstep(.0, .72, vColor.g));
             diffuseColor.rgb = skin;`)
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .30, gloss);')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .34, gloss), .95, dull);')
           .replace('#include <opaque_fragment>', /* glsl */ `
             { float rim = 1. - abs(dot(normal, normalize(vViewPosition)));
-              outgoingLight += diffuseColor.rgb * vec3(.42, .19, .13) * pow(rim, 2.4) * smoothstep(.1, .8, vColor.g); }
+              outgoingLight += diffuseColor.rgb * (vec3(.62, .30, .20) * pow(rim, 2.2) + vec3(.10, .025, .010)) * smoothstep(.1, .8, vColor.g); }
             #include <opaque_fragment>`)
       }
     } else if (m.name === 'suit') {
@@ -196,47 +199,51 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             float hash1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
             const vec3 RED = vec3(.315, .010, .024), CREAM = vec3(.74, .67, .53);
             float line(float d, float w) { float a = max(fwidth(d), 1e-5); return 1. - smoothstep(w - a, w + a, abs(d)); }
+            float linen(vec2 q) { q /= .0016; float f = smoothstep(.9, .25, fwidth(q.x)); return 1. + f * (.10 * sin(q.x * 6.283) * sin(q.y * 6.283) + .10 * (hash1(floor(q.y)) - .5) + .08 * (hash1(floor(q.x) + 91.) - .5)); }
             /** Rows of small running stitches across the whole cloth: the ripple that gives kantha its surface. */
             float running(vec2 q) {
               float row = floor(q.y / .0085); vec2 f = vec2(fract((q.x + hash1(row) * .01) / .0105), fract(q.y / .0085));
               return smoothstep(.62, .52, f.x) * smoothstep(.08, .16, f.x) * smoothstep(.17, .08, abs(f.y - .5)) * (1. - smoothstep(.25, .7, fwidth(q.y) / .0085));
             }
-            /** Black cropped jacket worn open over a cream tee, sleeves rolled to the elbow. */
-            vec3 jacket(float collar, float front, float cut) {
+            /** Nested diamonds and small marks, scattered like a block print. Returns 0 to 1. */
+            float print(vec2 q) {
+              q /= .030; vec2 cell = floor(q), g = fract(q) - .5; float r = hash1(cell.x * 7. + cell.y * 31.), a = (hash1(r * 50.) - .5) * 1.1;
+              g = mat2(cos(a), sin(a), -sin(a), cos(a)) * (g - vec2(hash1(r * 9.) - .5, hash1(r * 23.) - .5) * .14);
+              float d = abs(g.x) * 1.12 + abs(g.y), w = max(fwidth(q.x), fwidth(q.y)) * .9;
+              float rings = d < .40 ? smoothstep(.10 - w, .10 + w, abs(fract(d / .155 + .1) - .5) * .5 + .02) : 0.;
+              float dash = step(max(abs(g.x) - .05, abs(g.y) - .30), 0.) + step(max(abs(g.x - .16) - .04, abs(g.y + .1) - .16), 0.);
+              return mix(r < .62 ? rings : dash, .30, smoothstep(.10, .40, w));
+            }
+            /** Printed charcoal shirt worn open over a navy polo; collar tipped in white and red. */
+            vec3 casual(float collar, float front, float cut) {
               float ax = abs(vRest.x), y = vRest.y, h = y - uChest.x;
-              float thread = texture2D(uKantha, vec2(-vRest.x, h - .072) / .215 + .5).r;
-              vec3 ink = vec3(.0125, .0128, .0165) * (.94 + .10 * running(vRest.xy * .8));
-              if (collar > .5) return ink;
-              float open = mix(.026, .066, smoothstep(.17, -.16, h));
+              vec3 navy = vec3(.0140, .0185, .0400), coal = vec3(.0220, .0235, .0320);
+              if (collar > .5) {
+                return navy * 1.15;
+              }
+              float open = mix(.030, .074, smoothstep(.17, -.16, h));
               if (front > .5 && ax < open) {
-                vec3 tee = vec3(.66, .615, .53);
-                return tee * mix(.38, 1., smoothstep(.0, .020, open - ax));
+                vec3 c = navy * mix(.45, 1., smoothstep(.0, .020, open - ax)) * (.92 + .16 * running(vRest.xy * 1.4));
+                c *= 1. - .5 * line(ax - .0155, .0009) * step(h, .16) * step(.02, h);
+                c = mix(c, vec3(.05, .055, .075), smoothstep(.0062, .0050, length(vec2(vRest.x, fract(h / .052) * .052 - .026))) * step(h, .16) * step(.02, h));
+                return c;
               }
-              vec3 c = ink;
-              if (front > .5 && ax < .2) c = mix(c, RED, line(ax - open - .0035, .0011));
-              if (front < .5) {
-                vec2 b = vec2(-vRest.x, h - .072) / .215;
-                c = mix(c, vec3(.66, .55, .40), thread * step(max(abs(b.x), abs(b.y)), .495) * .92);
-              }
+              vec2 q = ax > .18 ? vec2(vRest.z * 1.0, ax) : vec2(vRest.x + (front > .5 ? 0. : .5), y);
+              vec3 c = mix(coal, vec3(.120, .122, .138), print(q) * (.72 + .28 * hash1(floor(q.x * 900.) + floor(q.y * 900.) * 7.)));
+              if (front > .5 && ax < .2 && ax < open + .013) c = coal * (1. - .5 * line(ax - open - .012, .0009));
               float d = ax > .18 ? cut - ax : y - uTail;
-              if (ax > .18) { c *= mix(1., 1.5, step(d, .034)); c *= 1. - .75 * line(d - .034, .0014); c = mix(c, RED, line(d - .0045, .0011)); }
-              else c *= 1. - .5 * line(d - .020, .0009);
+              if (d < .026) c = coal * .9 * (1. - .22 * step(.5, fract((ax > .18 ? vRest.z : vRest.x) / .0052)));
               return c;
             }
             vec3 dress(float k, float shirt, float collar, float uSleeve) {
               float ax = abs(vRest.x), y = vRest.y, front = step(uChest.z, vRest.z);
               bool top = shirt + collar > .5;
               if (k < .5) {
-                // Cream panjabi with a red border, the colours of a Bengal puja morning.
-                if (!top) return vec3(.045, .052, .105);
-                vec3 c = vec3(.76, .72, .62);
-                if (collar > .5) return RED;
+                // Plain cream linen kurta. Its band collar and buttoned panel are a separate piece.
+                if (!top) return vec3(.62, .56, .45);
+                vec3 c = vec3(.72, .665, .555) * linen(vRest.xy);
                 float d = ax > .18 ? uSleeve - ax : y - uTail;
-                c = mix(c, RED, smoothstep(.0, .001, d - .006) * smoothstep(.0, .001, .024 - d) + line(d - .031, .0018));
-                if (front > .5 && ax < .1) {
-                  c = mix(c, RED, line(ax - .0175, .0034) * step(uChest.x - .13, y) + line(y - uChest.x + .13, .0034) * step(ax, .0205));
-                  c = mix(c, RED, smoothstep(.0072, .0060, length(vec2(vRest.x, fract((y - uChest.x) / .052) * .052 - .026))) * step(uChest.x - .115, y));
-                }
+                c *= 1. - .30 * line(d - .030, .0010);
                 return c;
               }
               vec3 white = vec3(.78, .79, .78);
@@ -278,12 +285,13 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
                 return c;
               }
               if (!top) return vec3(.0165, .0170, .0205) * (1. + .55 * smoothstep(.075, .0, abs(ax - .10)) * step(${(j.calf_l[2][1]).toFixed(3)}, y));
-              return jacket(collar, front, uSleeve);
+              return casual(collar, front, uSleeve);
             }`)
           .replace('#include <color_fragment>', /* glsl */ `
             float shirt = step(vPart.x, .25), trouser = step(.25, vPart.x) * step(vPart.x, .75), collar = step(.75, vPart.x);
             float ax = abs(vRest.x), k = outfitAt(vRest.y), uSleeve = sleeveOf(k), uHem = hemOf(k);
             if (shirt > .5 && ax > uSleeve) discard;
+            if (collar > .5 && k < .5) discard;
             if (trouser > .5 && vRest.y < uHem) discard;
             vec3 c = dress(k, shirt, collar, uSleeve);
             float ao = texture2D(normalMap, vMark).b;
@@ -300,22 +308,28 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
           .replace('#include <opaque_fragment>', `{ float rim = 1. - abs(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .55 + .010) * pow(rim, 2.6); }\n#include <opaque_fragment>`)
       }
     } else if (m.name === 'hair') {
-      s.roughness = 0.52
+      s.roughness = 0.62
       s.side = DoubleSide
       s.onBeforeCompile = (p) => {
         rest(p)
+        p.uniforms.uYoung = u.uYoung
         p.fragmentShader = p.fragmentShader
-          .replace('#include <common>', `#include <common>\n${head}
-            float strands(vec2 q) { float a = abs(q.x * 2. - 1.); return .45 * sin(a * 17. + q.y * 2.2) + .33 * sin(a * 37. - q.y * 3.) + .22 * sin(a * 71. + q.y * 4.); }`)
+          .replace('#include <common>', `#include <common>\n${head} uniform float uYoung;
+            /** Fine hairs running down each lock: rises and falls across it, wandering a little along it. */
+            float strands(vec2 q) { float a = abs(q.x * 2. - 1.) + .012 * sin(q.y * 9.); return .40 * sin(a * 19. + q.y * 1.7) + .34 * sin(a * 43. - q.y * 2.6) + .26 * sin(a * 83. + q.y * 3.1); }`)
           .replace('#include <color_fragment>', /* glsl */ `
             float st = strands(vMark);
-            vec3 c = mix(vec3(.0070, .0052, .0048), vec3(.0185, .0120, .0095), smoothstep(.2, 1., vMark.y) * .7 + st * .16);
-            c *= mix(.30, 1.12, smoothstep(.05, .80, vColor.g));
-            diffuseColor.rgb = mix(vec3(.010, .007, .006), c, vColor.r);`)
+            vec3 c = mix(vec3(.0120, .0066, .0045), vec3(.0560, .0285, .0160), clamp(smoothstep(.15, 1., vMark.y) * .55 + .22 + st * .20, 0., 1.)) * mix(vec3(1.), vec3(.55, .60, .68), min(1., uYoung * 1.6));
+            c *= mix(.22, 1.18, smoothstep(.02, .62, vColor.g));
+            diffuseColor.rgb = mix(vec3(.0085, .0055, .0045), c, vColor.r);`)
           .replace('#include <normal_fragment_maps>', /* glsl */ `
             { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
-              float det = dot(dx, r1); float h = st * .0009 * vColor.r * (1. - smoothstep(.10, .45, fwidth(vMark.x) * 18.));
+              float det = dot(dx, r1); float h = st * .0007 * vColor.r * (1. - smoothstep(.10, .45, fwidth(vMark.x) * 20.));
               vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - grad); }`)
+          .replace('#include <opaque_fragment>', /* glsl */ `
+            { float rim = 1. - abs(dot(normal, normalize(vViewPosition)));
+              outgoingLight += (vec3(.10, .055, .032) * hemisphereLights[0].skyColor * .10 + diffuseColor.rgb * .8) * pow(rim, 3.) * smoothstep(.1, .7, vColor.g) * vColor.r; }
+            #include <opaque_fragment>`)
       }
     } else if (m.name === 'shoes') {
       s.roughness = 0.6
@@ -341,8 +355,9 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
           .replace('#include <color_fragment>', /* glsl */ `
             #include <color_fragment>
             vec3 e = (vec3(vRest.x - sign(vRest.x) * ${n3(f.eye[0])}, vRest.y - ${n3(f.eye[1])}, vRest.z - ${n3(f.eye[2])})) / ${n3(f.r)};
-            diffuseColor.rgb *= mix(1., .30, smoothstep(.12, .56, e.y)) * mix(1., .55, smoothstep(.45, .95, abs(e.x)));`)
-          .replace('#include <opaque_fragment>', `outgoingLight += vec3(1., .97, .92) * (1. - smoothstep(.055, .085, length(e.xy - vec2(.17, .20)))) * .95;\n#include <opaque_fragment>`)
+            diffuseColor.rgb *= mix(1., .38, smoothstep(.16, .62, e.y)) * mix(1., .60, smoothstep(.50, .98, abs(e.x)));
+            float iris = length(e.xy); if (diffuseColor.r < .30 && iris > .24) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.215, .078, .024), smoothstep(.22, -.42, e.y) * smoothstep(.62, .40, iris) * .75);`)
+          .replace('#include <opaque_fragment>', `outgoingLight += vec3(1., .97, .92) * ((1. - smoothstep(.085, .115, length(e.xy - vec2(.16, .21)))) * 1.1 + (1. - smoothstep(.03, .06, length(e.xy + vec2(.17, .20)))) * .28);\n#include <opaque_fragment>`)
       }
     }
   }
@@ -352,12 +367,12 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
   const one = new Vector3(1, 1, 1)
   const at = new Vector3()
   let bound = -1
-  let worn: Object3D | null = null
+  const worn: Object3D[] = []
   return {
-    scene, meshes,
+    scene, meshes, kurta: shape.kurta,
     neck: new Vector3(...j.neck_01[2]),
     /** Hangs something on the chest, given in the resting body's own space. */
-    wear(o: Object3D) { meshes[0].skeleton.bones[spine].add(o); o.matrixAutoUpdate = false; worn = o },
+    wear(o: Object3D) { meshes[0].skeleton.bones[spine].add(o); o.matrixAutoUpdate = false; worn.push(o) },
     size: (age: number) => { const w = weights(clamp(age, 0, 2)); return shape.size[0] * w[0] + shape.size[1] * w[1] + shape.size[2] * w[2] },
     /** Joint positions at an age, in the model's own space. */
     joint: (name: string, age: number, out: Vector3) => blend(j[name], weights(clamp(age, 0, 2)), out),
@@ -378,9 +393,10 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
         for (const m of meshes) m.skeleton.bones.forEach((b, i) => {
           if (j[b.name]) m.skeleton.boneInverses[i].copy(M.compose(blend(j[b.name], w, at), turn[b.name], one)).invert()
         })
-        worn?.matrix.copy(meshes[0].skeleton.boneInverses[spine])
+        for (const o of worn) o.matrix.copy(meshes[0].skeleton.boneInverses[spine])
       }
       u.uBeard.value = life.beard
+      u.uYoung.value = w[0] + w[1] * 0.35
       const o = clamp(life.outfit, 0, 2.9999)
       u.uOutfit.value = o
       u.uWipe.value = o % 1

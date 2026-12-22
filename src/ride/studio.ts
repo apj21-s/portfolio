@@ -49,8 +49,8 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
       rider.update(time * 0.9, 0, 0.12 * Math.sin(time * 0.5), 0, 1, time)
       stand.rotation.y = turn
       const s = rider.size(life.age)
-      const y = lerp(0.9, 1.60 * s, close)
-      camera.position.set(0, lerp(1.15, 1.60 * s, close), lerp(4.9, 1.45, close))
+      const y = lerp(0.9, 1.62 * s + 0.03, close)
+      camera.position.set(0, lerp(1.15, 1.60 * s, close), lerp(4.9, 1.62, close))
       camera.lookAt(new Vector3(0, y, 0))
       renderer.render(scene, camera)
     },

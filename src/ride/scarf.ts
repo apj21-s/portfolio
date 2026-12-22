@@ -55,7 +55,7 @@ export function createScarf(neck: Vector3, env: Texture) {
     for (let j = 0; j <= SIDES; j++) {
       const b = (j / SIDES) * Math.PI * 2
       const fold = 1 + 0.17 * Math.cos(3 * b + 2 * a) + 0.10 * Math.cos(5 * b - 3 * a) + 0.06 * Math.sin(2 * a + 7 * b)
-      const out = Math.cos(b) * 0.024 * fold, up = Math.sin(b) * 0.034 * fold
+      const out = Math.cos(b) * 0.019 * fold, up = Math.sin(b) * 0.027 * fold
       p.setXYZ(i * (SIDES + 1) + j, cx + Math.sin(a) * out, cy + up - 0.35 * out, cz + Math.cos(a) * out)
       uv.setXY(i * (SIDES + 1) + j, (j / SIDES) * 1.0, 0.12 + (i / AROUND) * 0.6)
     }
