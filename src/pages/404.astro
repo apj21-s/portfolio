@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro'
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+---
+<Base title="Page not found | Arkaprava Jana" description="This page does not exist.">
+  <main id="main" class="wrap study">
+    <h1>Nothing here yet</h1>
+    <p class="lede">This plot is empty. <a href={base}>Go back to the start</a> or see the <a href={`${base}work/`}>work</a>.</p>
+  </main>
+</Base>

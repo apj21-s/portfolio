@@ -1,0 +1,29 @@
+---
+import { projects, studies } from '../data/projects'
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const others = projects.filter((p) => !p.study)
+---
+<ol class="list">
+  {studies.map((p) => (
+    <li>
+      <p class="meta">{p.when}<br />{p.role}</p>
+      <div>
+        <h3><a href={`${base}work/${p.slug}/`}>{p.name}</a></h3>
+        <p class="line">{p.line}</p>
+      </div>
+    </li>
+  ))}
+</ol>
+<h3 class="sub">Also made</h3>
+<ol class="list short">
+  {others.map((p) => (
+    <li>
+      <p class="meta">{p.when}<br />{p.role}</p>
+      <div>
+        <h3>{p.name}</h3>
+        <p class="line">{p.line}</p>
+        {p.links.length > 0 && <p class="links">{p.links.map(([t, u]) => <a href={u}>{t}</a>)}</p>}
+      </div>
+    </li>
+  ))}
+</ol>

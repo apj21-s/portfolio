@@ -1,0 +1,56 @@
+---
+import '@fontsource-variable/anek-latin/standard.css'
+import '../styles/site.css'
+import { email } from '../data/projects'
+interface Props { title: string; description: string; bare?: boolean; image?: string }
+const { title, description, bare = false, image = 'share.jpg' } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const here = Astro.url.pathname
+const canonical = new URL(here, Astro.site)
+const person = {
+  '@context': 'https://schema.org', '@type': 'ProfilePage',
+  mainEntity: { '@type': 'Person', name: 'Arkaprava Jana', url: new URL(base, Astro.site).href, affiliation: { '@type': 'CollegeOrUniversity', name: 'IIIT Hyderabad' }, sameAs: ['https://github.com/apj21-s', 'https://linkedin.com/in/arkaprava-jana'] },
+}
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href={`${base}icon.svg`} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL(base + image, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content={bare ? '#05070c' : '#c3142d'} />
+    {bare && <script type="application/ld+json" set:html={JSON.stringify(person)} />}
+    <slot name="head" />
+  </head>
+  <body>
+    {!bare && (
+      <>
+        <a class="skip" href="#main">Skip to content</a>
+        <div class="border"></div>
+        <header class="wrap top">
+          <a class="name" href={base}>Arkaprava Jana</a>
+          <a href={`${base}work/`} aria-current={here.endsWith('/work/') ? 'page' : undefined}>Work</a>
+          <a href={`${base}about/`} aria-current={here.endsWith('/about/') ? 'page' : undefined}>About</a>
+          <a href={`${base}arkaprava-jana-resume.pdf`}>Resume</a>
+          <a href={`mailto:${email}`}>Email</a>
+        </header>
+      </>
+    )}
+    <slot />
+    <footer class="wrap foot">
+      <span style="margin-right:auto">Arkaprava Jana, Hyderabad</span>
+      <a href={`mailto:${email}`}>{email}</a>
+      <a href="https://github.com/apj21-s">GitHub</a>
+      <a href="https://linkedin.com/in/arkaprava-jana">LinkedIn</a>
+    </footer>
+  </body>
+</html>

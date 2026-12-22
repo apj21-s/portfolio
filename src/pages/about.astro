@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro'
+import { email } from '../data/projects'
+---
+<Base title="About | Arkaprava Jana" description="Arkaprava Jana studies computer science and natural science at IIIT Hyderabad.">
+  <main id="main" class="wrap study">
+    <h1>About</h1>
+    <p class="lede">I study computer science and natural science at IIIT Hyderabad, and I build web products and the systems under them.</p>
+    <section><h2>Now</h2><div>
+      <p>B.Tech in Computer Science and MS in Natural Science, expected May 2030. I lead development of the AceIIIT mock portal and take freelance web work.</p>
+    </div></section>
+    <section><h2>Before</h2><div>
+      <p>I went to school at Ramakrishna Mission Vidyalaya, Narendrapur, finishing in 2025. There I led a team that built a hardware simulation of the Chandrayaan-2 mission with a Bluetooth-controlled rover.</p>
+      <p>I placed 9th in West Bengal in the Madhyamik examination, and was selected as a Junior Scholar by the Jagadis Bose National Science Talent Search.</p>
+    </div></section>
+    <section><h2>Tools</h2><div>
+      <p>Python, C, JavaScript and SQL. React and Next.js on the front, Node.js and FastAPI behind, PostgreSQL and MongoDB underneath. NumPy, Pandas and scikit-learn for data.</p>
+    </div></section>
+    <section><h2>Contact</h2><div>
+      <p>Write to <a href={`mailto:${email}`}>{email}</a>. I am also on <a href="https://github.com/apj21-s">GitHub</a> and <a href="https://linkedin.com/in/arkaprava-jana">LinkedIn</a>.</p>
+    </div></section>
+  </main>
+</Base>

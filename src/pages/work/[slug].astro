@@ -1,0 +1,40 @@
+---
+import Base from '../../layouts/Base.astro'
+import { studies } from '../../data/projects'
+export const getStaticPaths = () => studies.map((project, i) => ({ params: { slug: project.slug }, props: { project, next: studies[(i + 1) % studies.length] } }))
+const { project, next } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+---
+<Base title={`${project.name} | Arkaprava Jana`} description={project.line} image={`stills/${project.slug}.jpg`}>
+  <main id="main" class="wrap study">
+    <h1>{project.name}</h1>
+    <p class="lede">{project.line}</p>
+    <dl class="facts">
+      <div><dt>When</dt><dd>{project.when}</dd></div>
+      <div><dt>Role</dt><dd>{project.role}</dd></div>
+      <div><dt>Built with</dt><dd>{project.stack}</dd></div>
+      <div><dt>See it</dt><dd class="links" style="margin:0">{project.links.map(([t, u]) => <a href={u}>{t}</a>)}</dd></div>
+    </dl>
+    <img class="still" src={`${base}stills/${project.slug}.jpg`} alt="" width="1280" height="800" />
+    {project.study!.map((s) => (
+      <section>
+        <h2>{s.title}</h2>
+        <div>
+          {s.body.map((b) => <p>{b}</p>)}
+          {s.table && (
+            <>
+              <div class="scroll-x" tabindex="0" role="region" aria-label="Error by method">
+                <table>
+                  <thead><tr>{s.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+                  <tbody>{s.table.rows.map((r) => <tr>{r.map((c, i) => (i ? <td>{c}</td> : <th scope="row">{c}</th>))}</tr>)}</tbody>
+                </table>
+              </div>
+              <p class="note">{s.table.note}</p>
+            </>
+          )}
+        </div>
+      </section>
+    ))}
+    <p class="next"><a href={`${base}work/${next.slug}/`}>Next: {next.name}</a></p>
+  </main>
+</Base>
