@@ -1,11 +1,11 @@
-import { CanvasTexture, Color, DoubleSide, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
+import { CanvasTexture, Color, DoubleSide, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector3, Vector4, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clamp, lerp } from './track'
 
 type V3 = [number, number, number]
 /** Landmarks of the grown face, in metres; brows and beard are drawn from these. */
 interface Face { scalp: V3; eye: V3; r: number; lip: V3; top: number; half: number; chin: number; tip: V3; neck: number }
-interface Shape { face: Face; scalps: [V3, V3, V3]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
+interface Shape { face: Face; scalps: [V3, V3, V3]; mouths: [number, number, number, number][]; balls: V3; eye: [V3, V3][]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
 export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture }
 
 /** One moment of a life. Ages and hair run 0 (small boy), 1 (school), 2 (now). */
@@ -100,7 +100,9 @@ function strandSheet() {
 export function createPerson({ scene, shape, cloth }: PersonParts) {
   const j = shape.joints
   const u = {
-    uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
+    uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() },
+    // Living face: eyelids and mouth corners move in the shader. uEye is one eye's centre and radius, uMouth the mouth's centre and half width.
+    uEye: { value: new Vector4() }, uMouth: { value: new Vector4() }, uBlink: { value: 0 }, uSmile: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
     uKantha: { value: lotus() as Texture }, uTail: { value: 0 }, uCloth: { value: cloth },
     uChest: { value: new Vector3(j.spine_03[2][1], j.neck_01[2][1], j.neck_01[2][2]) },
   }
@@ -142,6 +144,21 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
       s.onBeforeCompile = (p) => {
         Object.assign(p.uniforms, u)
         rest(p)
+        p.vertexShader = p.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec4 uEye, uMouth; uniform float uBlink, uSmile;')
+          .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
+            if (color.b > .5) {
+              // Mouth corners rise into the cheeks.
+              vec3 q = transformed - uMouth.xyz; float w = uMouth.w, m = abs(q.x) / w;
+              float g = (m < 1. ? m * m : exp(-pow((m - 1.) / .55, 2.))) * exp(-pow(q.y / (w * 1.05), 2.)) * smoothstep(-w * 1.6, -w * .6, q.z) * uSmile;
+              transformed += vec3(sign(q.x) * .16, .30, -.10) * w * g;
+              // Each lid slides over the ball, round the line through the corners of the eye.
+              vec3 d = transformed - vec3(sign(transformed.x) * uEye.x, uEye.yz); float r = length(d) / uEye.w, el = degrees(atan(d.y, d.z));
+              float near = (1. - smoothstep(1.16, 1.75, r)) * step(-.2 * uEye.w, d.z) * (1. - smoothstep(.85, 1.2, abs(d.x) / uEye.w));
+              float shut = el > 0. ? -uBlink * 44. * smoothstep(2., 14., el) * (1. - smoothstep(38., 88., el)) : (uBlink * 9. + uSmile * 9.) * smoothstep(-4., -16., el) * (1. - smoothstep(40., 80., -el));
+              float a = radians(shut * near), ca = cos(a), sa = sin(a);
+              transformed.yz += vec2(d.y * ca + d.z * sa, d.z * ca - d.y * sa) - d.yz;
+            }`)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
             ${head} ${CUT} uniform float uBeard, uYoung;
@@ -160,22 +177,23 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             }
             float brow(vec3 r) {
               vec2 e = vec2(abs(r.x) - ${n3(f.eye[0])}, r.y - ${n3(f.eye[1])}) / ${n3(f.r)};
-              float t = clamp((e.x + .84) / 2.34, 0., 1.);
-              float mid = 1.16 + .20 * smoothstep(0., .62, t) - .36 * smoothstep(.62, 1., t);
-              float thick = mix(.24, .31, smoothstep(0., .3, t)) * (1. - .80 * smoothstep(.45, 1., t));
-              float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.0, -.52, e.x) * (1. - smoothstep(1.30, 1.58, e.x));
+              float t = clamp((e.x + 1.0) / 2.70, 0., 1.);
+              float mid = 1.02 + .20 * uYoung + .15 * smoothstep(0., .60, t) - .34 * smoothstep(.60, 1., t);
+              float thick = mix(.25, .33, smoothstep(0., .3, t)) * (1. - .80 * smoothstep(.45, 1., t));
+              float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.12, -.66, e.x) * (1. - smoothstep(1.42, 1.74, e.x));
               float lay = mix(1.15, -.25, smoothstep(.0, .55, t));
               return body * mix(.72, 1., hairs(vec2(abs(r.x), r.y), lay)) * step(0., r.z);
             }
             float beard(vec3 r) {
-              float x = abs(r.x), M = ${n3(f.half)}, k = x / M;
-              float up = (r.y - ${n3(f.top)}) / 1.14 - .0085 * smoothstep(.3, 1.1, k) + .001, low = (r.y - ${n3(f.lip[1])}) / 1.14 - .004 * smoothstep(.3, 1.2, k), back = (${n3(f.lip[2])} - r.z) / 1.14;
-              float mid = .0066 - .0016 * smoothstep(0., .7, k) - .0118 * smoothstep(.72, 1.36, k);
-              float thick = mix(.0032, .0046, smoothstep(.05, .4, k)) * (1. - .55 * smoothstep(.85, 1.40, k));
-              float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.24, 1.50, k)) * mix(.55, 1., smoothstep(.02, .22, k)) * step(back, .040);
-              float soul = soft(k - .24, .14) * soft(abs(low + .0092) - .0042, .0024) * .60 * step(back, .03);
-              float top = -.0165 - .0040 * smoothstep(.5, 1.2, k) + .13 * max(0., back - .035) + .75 * max(0., back - .094);
-              float jaw = soft(low - top, .0050 + .05 * max(0., back - .02)) * smoothstep(-.066, -.048, low - .20 * back) * mix(.95, .66, smoothstep(.012, .062, back)) * (1. - smoothstep(.104, .126, back));
+              float x = abs(r.x), M = ${n3(f.half)}, k = x / M, D = ${n3(f.lip[1] - f.chin)};
+              float up = (r.y - ${n3(f.top)}) / 1.14 - .0085 * smoothstep(.3, 1.1, k) + .001, low = (r.y - ${n3(f.lip[1])}) / D, back = (${n3(f.lip[2])} - r.z) / 1.14;
+              float mid = .0062 - .0012 * smoothstep(0., .7, k) - .0135 * smoothstep(.95, 1.75, k);
+              float thick = mix(.0052, .0066, smoothstep(.05, .4, k)) * (1. - .45 * smoothstep(1.1, 1.8, k));
+              float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.50, 1.80, k)) * mix(.72, 1., smoothstep(.02, .22, k)) * step(back, .040);
+              float soul = soft(k - .26, .16) * soft(abs(low + .30) - .13, .09) * .62 * step(back, .03);
+              // Chin beard: full under the lip of the chin, thinning along the jaw up to the ear.
+              float top = -.58 - .10 * smoothstep(.2, 1.1, k) + 3.4 * max(0., back - .030) + 16. * max(0., back - .088);
+              float jaw = soft(low - top, .12 + 1.2 * max(0., back - .02)) * smoothstep(-1.55, -1.18, low - 3.6 * max(0., back - .02)) * mix(.97, .60, smoothstep(.010, .060, back)) * (1. - smoothstep(.100, .122, back));
               float n = max(tache * mix(.70, 1., hairs(vec2(x, r.y), -.95 + .5 * smoothstep(.2, 1.2, k))), max(soul, jaw) * mix(.60, 1., hairs(vec2(x + back * .8, r.y), -1.25)));
               return n;
             }`)
@@ -183,7 +201,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             float ax = abs(vRest.x), on = outfitAt(vRest.y), uSleeve = sleeveOf(on), uHem = hemOf(on);
             bool face = vColor.b > .5;
             if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .2 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
-            vec3 skin = mix(vec3(.340, .152, .076), vec3(.440, .200, .104), uYoung);
+            vec3 skin = mix(vec3(.305, .134, .066), vec3(.440, .200, .104), uYoung);
             float gloss = 0., dull = 0.;
             if (face) {
               vec3 e = (vec3(ax, vRest.yz) - vec3(${f.eye.map(n3).join(', ')})) / ${n3(f.r)};
@@ -199,7 +217,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               skin = mix(skin, vec3(.012, .008, .007), (1. - smoothstep(1.035, 1.115, d)) * mix(.42, .96, over) * step(0., e.z));
               // Lips: two soft masses, darker along the edge, with a dry shine on the lower one.
               float lip = vColor.r;
-              skin = mix(skin, vec3(.250, .082, .056), smoothstep(.12, .75, lip) * .66);
+              skin = mix(skin, vec3(.250, .082, .056), smoothstep(.12, .75, lip) * .85);
               // The line where the lips meet, carried out into the corners of the smile.
               skin *= 1. - .55 * smoothstep(.62, .95, 1. - abs(vRest.y - ${n3((f.top + f.lip[1]) / 2)}) / .0016) * step(.4, lip) * 0.;
               gloss = smoothstep(.5, 1., lip) * step(vRest.y, ${n3((f.top + f.lip[1]) / 2)});
@@ -349,12 +367,12 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
       s.alphaToCoverage = true
       s.onBeforeCompile = (p) => {
         rest(p)
-        Object.assign(p.uniforms, { uYoung: u.uYoung, uScalp: u.uScalp })
+        Object.assign(p.uniforms, { uYoung: u.uYoung, uScalp: u.uScalp, uTime: u.uTime, uWind: u.uWind })
         // Light the hair as soft volume: each thin sheet borrows half its direction from the head beneath it.
         p.vertexShader = p.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uScalp; attribute vec2 uv1; varying vec3 vAlong;')
+          .replace('#include <common>', '#include <common>\nuniform vec3 uScalp; uniform float uTime, uWind; attribute vec2 uv1; varying vec3 vAlong;')
           .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nvec3 own = normalize(objectNormal);')
-          .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvec3 away = normalize(transformed - uScalp); if (dot(own, away) < 0.) own = -own; own = normalize(mix(own, away, .42));')
+          .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvec3 away = normalize(transformed - uScalp); if (dot(own, away) < 0.) own = -own; own = normalize(mix(own, away, .42));\n{ float free = color.r * uv.y * uv.y; vec3 h = transformed * 26.; transformed += free * (vec3(sin(uTime * 2.1 + h.y + h.z), .5 * sin(uTime * 2.7 + h.x), sin(uTime * 1.7 + h.x + h.y)) * (.0022 + .0030 * uWind) + vec3(0., .010, -.026) * uWind); }')
           .replace('#include <skinning_vertex>', `#include <skinning_vertex>
 vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(own, 0.)).xyz);
             vec2 o2 = uv1 * 2. - 1.; vec3 al = vec3(o2, 1. - abs(o2.x) - abs(o2.y)); if (al.z < 0.) al.xy = (1. - abs(al.yx)) * vec2(al.x >= 0. ? 1. : -1., al.y >= 0. ? 1. : -1.);
@@ -453,10 +471,20 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
       }
       u.uBeard.value = life.beard
       blend(shape.scalps, h, u.uScalp.value)
+      const mix4 = (f: (i: number) => number) => f(0) * w[0] + f(1) * w[1] + f(2) * w[2]
+      u.uMouth.value.set(0, mix4((i) => shape.mouths[i][1]), mix4((i) => shape.mouths[i][2]), mix4((i) => shape.mouths[i][3]))
+      u.uEye.value.set(mix4((i) => Math.abs(shape.eye[i][0][0])), mix4((i) => shape.eye[i][0][1]), mix4((i) => shape.eye[i][0][2]), mix4((i) => shape.balls[i]))
       u.uYoung.value = w[0] + w[1] * 0.35
       const o = clamp(life.outfit, 0, 2.9999)
       u.uOutfit.value = o
       u.uWipe.value = o % 1
+    },
+    /** Eyelids, smile and wind in the hair; all run from 0 to 1. */
+    face(blink: number, smile: number, wind: number, time: number) {
+      u.uBlink.value = blink
+      u.uSmile.value = smile
+      u.uWind.value = wind
+      u.uTime.value = time
     },
     tint: new Color(),
   }

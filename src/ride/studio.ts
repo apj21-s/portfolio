@@ -40,13 +40,21 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
   fill.position.set(3.4, 3.2, -4)
   scene.add(sun, fill, new HemisphereLight(0xdfe9f5, 0xb79468, 1.05))
   const camera = new PerspectiveCamera(28, 1, 0.1, 60)
-  let near = 0
+  let near = 0, rolled = 0, then = 0
   return {
     rider,
-    draw(age: number, turn: number, time: number, close = near) {
+    draw(age: number, turn: number, time: number, close = near, act: number | null = null) {
       const { training, big, ...life } = lifeAt(clamp(age, 0, 2))
       rider.live(life, training, big)
-      rider.update(time * 0.9, 0, 0.12 * Math.sin(time * 0.5), 0, 1, time)
+      // He rides for a while, then stops and turns to whoever is watching.
+      const beat = time % 11, pause = act ?? smooth(4.5, 5.4, beat) * (1 - smooth(10, 10.8, beat))
+      if (act === null) rolled += Math.max(0, Math.min(0.05, time - then)) * 0.9 * (1 - pause)
+      else rolled = time * 0.9
+      then = time
+      // The camera sits on +z; undo the turntable to find it from his side.
+      const yaw = clamp(Math.atan2(Math.sin(Math.PI - turn), Math.cos(Math.PI - turn)), -2.1, 2.1)
+      const hello = act === null ? beat : 7
+      rider.update(rolled, 0, 0.12 * Math.sin(time * 0.5), 0, 1, time, 0, 0, { idle: pause, yaw, pitch: 0.05, wave: pause * smooth(5.6, 6.2, hello) * (1 - smooth(8.6, 9.2, hello)), foot: pause, wind: lerp(1, 0.25, pause) })
       stand.rotation.y = turn
       const s = rider.size(life.age)
       const y = lerp(0.9, 1.62 * s + 0.03, close)
