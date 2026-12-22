@@ -6,7 +6,8 @@ import { clamp, lerp, smooth } from './track'
 
 /** The whole life on one dial: 0 small boy, 1 school, 2 now. */
 export const lifeAt = (a: number): Life & { training: number; big: number } => ({
-  age: a, hair: a < 1 ? a : 1 + smooth(1.46, 2, a), beard: smooth(1.6, 2, a), outfit: smooth(0.64, 0.86, a) + smooth(1.12, 1.3, a) + smooth(1.5, 1.76, a), training: 1 - smooth(0.18, 0.3, a),
+  age: a, hair: a < 1 ? a : 1 + smooth(1.46, 2, a), beard: smooth(1.6, 2, a), outfit: smooth(0.64, 0.86, a) + smooth(1.12, 1.3, a) + smooth(1.5, 1.76, a),
+  mouth: 0.75 - 0.35 * smooth(0.6, 1, a) + 0.1 * smooth(1.5, 2, a), smile: 1 - 0.25 * smooth(0.6, 1, a), training: 1 - smooth(0.18, 0.3, a),
   // The small bicycle lasts until he leaves home; the uniform comes after.
   big: clamp((a - 0.42) / 0.2),
 })
@@ -49,8 +50,8 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
       rider.update(time * 0.9, 0, 0.12 * Math.sin(time * 0.5), 0, 1, time)
       stand.rotation.y = turn
       const s = rider.size(life.age)
-      const y = lerp(0.88, 1.62 * s, close)
-      camera.position.set(0, lerp(1.15, 1.66 * s, close), lerp(4.9, 1.75, close))
+      const y = lerp(0.95, 1.70 * s, close)
+      camera.position.set(0, lerp(1.15, 1.72 * s, close), lerp(4.9, 2.2, close))
       camera.lookAt(new Vector3(0, y, 0))
       renderer.render(scene, camera)
     },
