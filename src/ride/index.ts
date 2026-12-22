@@ -1,10 +1,13 @@
-import { CanvasTexture, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, Vector3, WebGLRenderer } from 'three'
-import { createTerrain, light } from './terrain'
-import { createSky } from './sky'
+import { BackSide, CanvasTexture, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer } from 'three'
+import { createTerrain, light, setPatches } from './terrain'
+import { loadSurfaces } from './surface'
+import { createSky, loadSky } from './sky'
 import { createLandmarks, patches, spots } from './landmarks'
 import { createPocket } from './pocket'
-import { createRider } from './rider'
-import { JUMP, clamp, curve, frame, jumpHeight, lerp, metres, radius, smooth, theta, window4 } from './track'
+import { createRider, loadRider, type RiderParts } from './rider'
+import { loadVegetation } from './vegetation'
+import { createDust } from './dust'
+import { JUMP, clamp, flow, frame, jumpHeight, lerp, metres, radius, smooth, theta, window4 } from './track'
 
 /** Camera shots in the rider's own frame: x right, y up, z behind. Third row is how far the subject sits off centre. */
 type Shot = { p: number; at: [number, number, number]; to: [number, number, number]; fov: number; side: number }
@@ -16,23 +19,27 @@ const shots: Shot[] = [
   { p: 0.2, at: [8.2, 3.6, 8.2], to: [-2.2, 0.4, -1.6], fov: 34, side: 0.9 },
   { p: 0.255, at: [9.5, 5.2, 11.5], to: [-1.2, -0.6, -2], fov: 33, side: 1 },
   { p: 0.315, at: [7.6, 2.9, 7], to: [-1.9, 1.2, -1], fov: 34, side: 0.9 },
-  { p: 0.365, at: [13, 12, 25], to: [0, -5.6, 0], fov: 33, side: 1 },
+  { p: 0.36, at: [7.5, 6.6, 15], to: [0, -1.6, -1], fov: 34, side: 0.95 },
   { p: 0.415, at: [1.5, 1.8, 7.8], to: [-0.2, 2.1, -3], fov: 40, side: 0.7 },
   { p: 0.45, at: [1.1, 1.6, 6.2], to: [0, 1.9, -3], fov: 42, side: 0.6 },
-  { p: 0.495, at: [-0.9, 2.5, 7.6], to: [0, 1.3, -3], fov: 42, side: 0.6 },
-  { p: 0.55, at: [-0.9, 2.7, 7.8], to: [0, 1.3, -3], fov: 42, side: 0.6 },
+  // Seven metres back on a small planet is well below the rider's horizon, so the camera ducks to clear the gate.
+  { p: 0.49, at: [-0.3, 0.75, 6.2], to: [0, 1.35, -3], fov: 42, side: 0.5 },
+  { p: 0.522, at: [-0.3, 0.7, 6], to: [0, 1.35, -3], fov: 42, side: 0.5 },
+  { p: 0.556, at: [-0.9, 2.5, 7.4], to: [0, 1.3, -3], fov: 42, side: 0.6 },
   { p: 0.592, at: [1.2, 2.3, 7], to: [0, 1.7, -4], fov: 42, side: 0.6 },
   { p: 0.625, at: [0.5, 1.75, 3.9], to: [0, 1.15, -3], fov: 52, side: 0.45 },
   { p: 0.755, at: [0.5, 1.7, 3.8], to: [0, 1.2, -3], fov: 52, side: 0.45 },
-  { p: 0.79, at: [2.4, 1.5, 4.6], to: [0, 1.4, -1.5], fov: 46, side: 0.5 },
-  { p: 0.822, at: [5.2, 3.6, 6.2], to: [0, 0.3, -0.6], fov: 42, side: 0.8 },
-  { p: 0.85, at: [7.6, 4.8, 8.4], to: [0, -0.2, -0.8], fov: 38, side: 0.9 },
+  // The camera trails by four metres, so it stays inside the pocket well after the rider has left it.
+  { p: 0.79, at: [0.5, 1.6, 3.6], to: [0, 1.3, -2.4], fov: 50, side: 0.45 },
+  { p: 0.813, at: [0.8, 1.7, 3.8], to: [0, 0.9, -1.2], fov: 48, side: 0.5 },
+  { p: 0.838, at: [6, 3.6, 6.6], to: [0, 0.2, -0.6], fov: 41, side: 0.85 },
+  { p: 0.86, at: [8.4, 5.2, 9.2], to: [0, -0.3, -0.8], fov: 37, side: 0.95 },
   { p: 0.905, at: [11.5, 7.4, 14], to: [-1, -2.6, -1], fov: 34, side: 1 },
   { p: 0.935, at: [-3, 6, 36], to: [0, -9, 0], fov: 33, side: 0.95 },
   { p: 0.968, at: [-52, 4, 26], to: [0, -12, 0], fov: 33, side: 1 },
   { p: 1, at: [-76, 0, -4], to: [0, -13, 0], fov: 33, side: 1 },
 ]
-const track = (pick: (s: Shot) => number) => curve(shots.map((s) => [s.p, pick(s)]))
+const track = (pick: (s: Shot) => number) => flow(shots.map((s) => [s.p, pick(s)]), 0.011)
 const at = [0, 1, 2].map((i) => track((s) => s.at[i]))
 const to = [0, 1, 2].map((i) => track((s) => s.to[i]))
 const fov = track((s) => s.fov)
@@ -48,15 +55,25 @@ export interface Ride {
   dispose(): void
 }
 
+/** Fetches the photographed surfaces and models. Call before createRide. */
+let parts: RiderParts
+export async function loadRide(base: string) {
+  const [r] = await Promise.all([loadRider(base), loadSurfaces(base), loadVegetation(base), loadSky(base)])
+  parts = r
+}
+
 export function createRide(canvas: HTMLCanvasElement): Ride {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.toneMapping = NeutralToneMapping
-  renderer.toneMappingExposure = 1.12
+  renderer.toneMapping = ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.25
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = PCFShadowMap
   const scene = new Scene()
   const camera = new PerspectiveCamera(33, 1, 0.1, 420)
   const planet = new Group()
   scene.add(planet)
-  const terrain = createTerrain(patches)
+  setPatches(patches)
+  const terrain = createTerrain()
   planet.add(terrain.mesh)
   const sky = createSky()
   scene.add(sky.group)
@@ -64,11 +81,26 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
   const pocket = createPocket(planet)
   const sun = new DirectionalLight(0xffffff, 1)
   const hemi = new HemisphereLight(0xffffff, 0xffffff, 1)
-  scene.add(sun, hemi)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(1536, 1536)
+  sun.shadow.radius = 2.2
+  sun.shadow.normalBias = 0.05
+  sun.shadow.bias = -0.0006
+  scene.add(sun, sun.target, hemi)
 
   const mount = new Group()
   const pose = new Group()
-  const rider = createRider()
+  // A small painted sky, only used for reflections on chrome, paint and skin.
+  const studio = new Scene()
+  studio.add(new Mesh(new SphereGeometry(10, 24, 16), new ShaderMaterial({ side: BackSide,
+    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec3 d; void main(){ vec3 n = normalize(d); vec3 c = mix(vec3(.95,.86,.74), vec3(.32,.5,.8), smoothstep(0.,.6,n.y)); c = mix(vec3(.3,.17,.1), c, smoothstep(-.08,.05,n.y)); c += vec3(9.,7.8,6.) * smoothstep(.93,.97,dot(n, normalize(vec3(.6,.6,.5)))); gl_FragColor = vec4(c, 1.); }' })))
+  const pmrem = new PMREMGenerator(renderer)
+  const env = pmrem.fromScene(studio, 0.02).texture
+  pmrem.dispose()
+  const rider = createRider(parts, env)
+  const dust = createDust()
+  scene.add(dust.points)
   pose.add(rider.root)
   mount.add(pose)
   scene.add(mount)
@@ -105,11 +137,9 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
       terrain.uniforms.uLife.value = smooth(0.095, 0.21, p)
       terrain.uniforms.uGreen.value = smooth(0.16, 0.34, p)
       sky.update(p, time)
-      sun.position.copy(light.sunDir.value).multiplyScalar(50)
       sun.color.copy(light.sun.value)
       hemi.color.copy(light.sky.value)
       hemi.groundColor.copy(light.ground.value)
-      landmarks.update(p, R, time)
 
       const air = smooth(JUMP.from, JUMP.from + 0.008, p) * (1 - smooth(JUMP.to - 0.006, JUMP.to, p))
       const flight = clamp((p - JUMP.from) / (JUMP.to - JUMP.from))
@@ -122,11 +152,13 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
       pose.rotation.set(tilt, 0, lean)
       const beam = window4(p, 0.585, 0.615, 0.775, 0.79)
       const open = window4(p, JUMP.from + 0.008, JUMP.from + 0.026, JUMP.to - 0.026, JUMP.to - 0.008)
-      rider.update(metres(p), open, beam, lerp(0, -0.35, window4(p, 0.16, 0.2, 0.32, 0.36)), time)
+      const drive = 1 - open
+      rider.update(metres(p), open, lerp(0, 0.35, window4(p, 0.16, 0.2, 0.32, 0.36)), clamp(lean * -0.5, -0.12, 0.12) * drive, drive, time)
+      rider.shine(clamp((light.sun.value.r + light.sky.value.b) * 0.28, 0.12, 1))
       shadow.position.y = 0.035 + 0.035 * inPocket
       const s = 1 + y * 0.35
       shadow.scale.set(s, 1, s)
-      shadow.material.opacity = 0.6 / (1 + y * 1.3)
+      shadow.material.opacity = 0.35 / (1 + y * 1.3)
       mount.updateMatrixWorld(true)
       rider.lamp.getWorldPosition(pocket.lamp.at.value)
       pocket.lamp.dir.value.set(Math.sin(p * 90) * 0.12, -0.17, -1).normalize()
@@ -138,8 +170,8 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
       const back = aspect < 1.1 ? lerp(1.6, 1, clamp((aspect - 0.45) / 0.65)) : 1
       const inside = window4(p, 0.6, 0.625, 0.77, 0.8)
       const k = lerp(back, 1, inside) * (aspect < 1.1 ? lerp(1.45, 1, smooth(0.01, 0.07, p)) : 1)
-      aim.set(to[0](p), to[1](p) + y * 0.72, to[2](p))
-      eye.set(at[0](p), at[1](p) + y * 0.45, at[2](p)).sub(aim).multiplyScalar(k).add(aim)
+      aim.set(to[0](p), to[1](p) + y * (0.72 + 0.3 * window4(p, 0.782, 0.8, 0.826, 0.855)), to[2](p))
+      eye.set(at[0](p), at[1](p) + y * 0.45 * (1 - smooth(0.779, 0.8, p) + smooth(0.812, 0.84, p)), at[2](p)).sub(aim).multiplyScalar(k).add(aim)
       eye.y += Math.sin(time * 0.5) * 0.02
       camera.position.copy(eye)
       camera.fov = fov(p)
@@ -149,6 +181,22 @@ export function createRide(canvas: HTMLCanvasElement): Ride {
       const shift = side(p)
       camera.setViewOffset(width, height, wide ? -width * 0.17 * shift : 0, wide ? 0 : height * lerp(-0.17, 0.14, smooth(0.01, 0.07, p)), width, height)
       camera.updateProjectionMatrix()
+      // Shadows cover what the camera is looking at: sharp around the rider, wide for the whole planet.
+      const far = eye.distanceTo(aim)
+      const cover = clamp(far * 0.95 + 3, 8, R + 5)
+      sun.target.position.set(0, -R * smooth(9, R + 5, cover), -2 * (1 - smooth(9, R + 5, cover)))
+      sun.position.copy(light.sunDir.value).multiplyScalar(60).add(sun.target.position)
+      const lens = sun.shadow.camera
+      lens.left = lens.bottom = -cover
+      lens.right = lens.top = cover
+      lens.near = 10
+      lens.far = 110
+      lens.updateProjectionMatrix()
+      sun.castShadow = sun.color.r > 0.05
+      // The camera in the planet's own frame, for skipping what lies beyond the horizon.
+      v.copy(eye).sub(planet.position).applyQuaternion(f.quaternion)
+      landmarks.update(p, R, time, v)
+      dust.update(metres(p), smooth(0.12, 0.2, p) * (1 - air) * (1 - inPocket * 0.55), light, R, f.right, camera)
       renderer.render(scene, camera)
     },
     resize(w, h, ratio) {

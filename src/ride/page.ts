@@ -10,6 +10,7 @@ const stills = new URLSearchParams(location.search).has('stills')
 
 let ride: Ride | null = null
 let shown = -1
+let speed = 0
 let ratio = 1
 let playing = false
 let last = 0
@@ -25,11 +26,12 @@ const size = () => ride?.resize(canvas.clientWidth, canvas.clientHeight, ratio)
 function watch(ms: number) {
   if (ms > 200) return // tab switch or a one-off stall
   slow.push(ms)
-  if (slow.length < 45) return
-  const middle = slow.sort((a, b) => a - b)[22]
+  if (slow.length < 30) return
+  // The average counts missed frames, which the eye notices more than a small loss of sharpness.
+  const mean = slow.reduce((a, b) => a + b) / slow.length
   slow.length = 0
-  if (middle > 21 && ratio > 0.55) {
-    ratio = Math.max(0.55, ratio * 0.85)
+  if (mean > 18.6 && ratio > 0.5) {
+    ratio = Math.max(0.5, ratio * (mean > 26 ? 0.8 : 0.9))
     size()
   }
 }
@@ -51,7 +53,19 @@ function tick(now: number) {
   watch(now - before)
   before = now
   const p = goal()
-  shown = shown < 0 || Math.abs(p - shown) > 0.2 ? p : shown + (p - shown) * (1 - Math.exp(-dt / 90))
+  // A critically damped spring follows the page, so each flick of the wheel starts and stops softly.
+  if (shown < 0 || Math.abs(p - shown) > 0.2) {
+    shown = p
+    speed = 0
+  } else {
+    const w = 11
+    const s = dt / 1000
+    const e = Math.exp(-w * s)
+    const x = shown - p
+    const y = (speed + w * x) * s
+    shown = p + (x + y) * e
+    speed = (speed - w * y) * e
+  }
   ride.draw(shown, now / 1000)
   root.classList.add('ready')
   const at = shown > 0.985 ? ride.labels() : null
@@ -70,7 +84,8 @@ function setPlaying(on: boolean) {
 async function start() {
   if (ride) return
   try {
-    const [{ createRide }] = await Promise.all([import('./index'), document.fonts.load('800 100px "Anek Latin Variable"', '09%')])
+    const [{ createRide, loadRide }] = await Promise.all([import('./index'), document.fonts.load('800 100px "Anek Latin Variable"', '09%')])
+    await loadRide(document.body.dataset.base ?? '/')
     ride = createRide(canvas)
   } catch {
     // No WebGL: keep the illustrated version and remove the controls that need it.
@@ -79,7 +94,7 @@ async function start() {
     return
   }
   if (stills) return void Object.assign(window, { ride })
-  ratio = Math.min(devicePixelRatio, 1.5, Math.sqrt(2_600_000 / (innerWidth * innerHeight)))
+  ratio = Math.min(devicePixelRatio, 1.5, Math.sqrt(1_500_000 / (innerWidth * innerHeight)))
   size()
   requestAnimationFrame((t) => {
     last = before = t

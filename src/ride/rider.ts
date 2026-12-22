@@ -1,178 +1,216 @@
-import { CircleGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, TorusGeometry, Vector3, type Object3D } from 'three'
-import { Kit, capsule, paint } from './kit'
+import { DoubleSide, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Bone, type Material, type Object3D, type Texture } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { Matrix4 } from 'three'
 import { clamp, lerp } from './track'
 
-const SKIN = 0x9a6140
-const JERSEY = 0xf3efe6
-const RED = 0xc3142d
-const TROUSER = 0x2b3a55
-const INK = 0x17191d
-const UP = new Vector3(0, 1, 0)
-
-function span(mesh: Object3D, a: Vector3, b: Vector3) {
-  const d = b.clone().sub(a)
-  mesh.position.copy(a).addScaledVector(d, 0.5)
-  mesh.scale.set(1, d.length(), 1)
-  mesh.quaternion.setFromUnitVectors(UP, d.normalize())
+export interface RiderParts { human: Object3D; bike: Object3D }
+export async function loadRider(base: string): Promise<RiderParts> {
+  const loader = new GLTFLoader()
+  const [h, b] = await Promise.all([loader.loadAsync(`${base}ride/human.glb`), loader.loadAsync(`${base}ride/bike.glb`)])
+  return { human: h.scene, bike: b.scene }
 }
-/** Middle joint of a two-part limb, pushed towards `pole`. */
+
+const X = new Vector3(1, 0, 0)
+const Y = new Vector3(0, 1, 0)
+const turn = (axis: Vector3, a: number) => new Quaternion().setFromAxisAngle(axis, a)
+/** Orientation whose y runs along `dir` and whose z leans towards `pole`. */
+function basis(dir: Vector3, pole: Vector3) {
+  const y = dir.clone().normalize()
+  const x = new Vector3().crossVectors(y, pole).normalize()
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, new Vector3().crossVectors(x, y)))
+}
+/** Middle joint of a two-part limb, pushed towards `pole`. Pulls the target in when it is out of reach. */
 function joint(a: Vector3, b: Vector3, la: number, lb: number, pole: Vector3) {
   const d = b.clone().sub(a)
-  const len = clamp(d.length(), 0.05, la + lb - 0.002)
+  const len = clamp(d.length(), 0.05, (la + lb) * 0.998)
   d.normalize()
+  b.copy(a).addScaledVector(d, len)
   const x = (la * la - lb * lb + len * len) / (2 * len)
   const h = Math.sqrt(Math.max(0, la * la - x * x))
   const side = pole.clone().addScaledVector(d, -pole.dot(d)).normalize()
   return a.clone().addScaledVector(d, x).addScaledVector(side, h)
 }
 
-/** An upright roadster and its rider. Origin on the ground between the wheels, facing -Z. */
-export function createRider() {
+const WHEEL = 0.357
+const CRANK = new Vector3(0, 0.289, -0.1)
+const FINGERS = ['index', 'middle', 'ring', 'pinky']
+
+/**
+ * A real person on a real bicycle. The model faces +z, so the whole thing is turned once to face -z.
+ * The skeleton is posed from contact points: seat, grips and pedals.
+ */
+export function createRider({ human, bike }: RiderParts, env: Texture) {
   const root = new Group()
-  const wheelKit = () => {
-    const k = new Kit()
-    k.add(new TorusGeometry(0.34, 0.028, 6, 28), INK, [0, 0, 0], [0, Math.PI / 2, 0])
-    k.add(new TorusGeometry(0.31, 0.012, 4, 28), 0xb9bec4, [0, 0, 0], [0, Math.PI / 2, 0])
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI
-      const y = Math.cos(a) * 0.31
-      const z = Math.sin(a) * 0.31
-      k.rod([0, y, z], [0, -y, -z], 0.005, 0xb9bec4, 3)
+  const inner = new Group()
+  inner.rotation.y = Math.PI
+  inner.scale.setScalar(1.1)
+  inner.position.z = -0.08
+  root.add(inner)
+  inner.add(human, bike)
+
+  const metals: MeshStandardMaterial[] = []
+  for (const model of [human, bike]) model.traverse((o) => {
+    const m = o as Mesh
+    if (!m.isMesh) return
+    m.castShadow = m.receiveShadow = true
+    m.frustumCulled = false
+    const s = m.material as MeshStandardMaterial
+    s.envMap = env
+    metals.push(s)
+    if (model === human) {
+      s.metalness = 0
+      if (s.transparent || (s as Material).name === 'hair') {
+        s.transparent = false
+        s.alphaTest = s.name === 'hair' ? 0.35 : 0.5
+        s.side = DoubleSide
+        s.depthWrite = true
+      }
     }
-    k.drum(0.03, 0.03, 0.09, 0x8b9198, [0, 0, 0], [0, 0, Math.PI / 2], 8)
-    return k.mesh()
+  })
+
+  // --- Bicycle parts that move.
+  const part = (n: string) => bike.getObjectByName(n)!
+  const fork = part('Fork'), front = part('Front_Wheel'), rear = part('Rear_Wheel'), crank = part('Crank')
+  const pedals = [part('Pedal_L'), part('Pedal_R')]
+  const forkRest = fork.quaternion.clone(), frontRest = front.quaternion.clone(), rearRest = rear.quaternion.clone(), crankRest = crank.quaternion.clone()
+
+  // --- Skeleton, measured once in its rest pose.
+  human.updateMatrixWorld(true)
+  const inverse = human.matrixWorld.clone().invert()
+  const bones: Record<string, Bone> = {}
+  human.traverse((o) => { if ((o as Bone).isBone) bones[o.name] = o as Bone })
+  const P0: Record<string, Vector3> = {}
+  const Q0: Record<string, Quaternion> = {}
+  for (const [n, b] of Object.entries(bones)) {
+    const m = inverse.clone().multiply(b.matrixWorld)
+    P0[n] = new Vector3()
+    Q0[n] = new Quaternion()
+    m.decompose(P0[n], Q0[n], new Vector3())
   }
-  const front = wheelKit()
-  const rear = wheelKit()
-  front.position.set(0, 0.365, -0.6)
-  rear.position.set(0, 0.365, 0.52)
-
-  const f = new Kit()
-  const seat: [number, number, number] = [0, 0.93, 0.24]
-  const crank: [number, number, number] = [0, 0.37, 0.05]
-  const head: [number, number, number] = [0, 0.93, -0.4]
-  f.rod(seat, crank, 0.019, INK).rod(crank, head, 0.02, INK).rod(seat, head, 0.018, INK)
-  f.rod(crank, [0, 0.365, 0.52], 0.013, INK).rod(seat, [0, 0.365, 0.52], 0.012, INK)
-  f.rod(head, [0, 0.365, -0.6], 0.016, INK).rod(head, [0, 1.09, -0.36], 0.014, 0xb9bec4)
-  f.tube([[-0.29, 1.08, -0.2], [-0.24, 1.12, -0.32], [0, 1.09, -0.38], [0.24, 1.12, -0.32], [0.29, 1.08, -0.2]], 0.013, 0xb9bec4)
-  f.box([0.17, 0.06, 0.26], 0x6b4226, [0, 0.98, 0.27])
-  f.box([0.2, 0.015, 0.36], 0x2a2d33, [0, 0.79, 0.58])
-  f.rod([0.08, 0.79, 0.7], [0.03, 0.365, 0.54], 0.008, INK).rod([-0.08, 0.79, 0.7], [-0.03, 0.365, 0.54], 0.008, INK)
-  f.box([0.3, 0.2, 0.22], 0xa9793f, [0, 0.98, -0.6])
-  for (const [y, z, s] of [[0.365, -0.6, 1], [0.365, 0.52, -1]]) {
-    const pts: [number, number, number][] = []
-    for (let i = 0; i <= 8; i++) {
-      const a = lerp(s > 0 ? -0.5 : -1.5, s > 0 ? 1.5 : 0.6, i / 8)
-      pts.push([0, y + Math.cos(a) * 0.4, z - Math.sin(a) * 0.4])
-    }
-    f.tube(pts, 0.022, RED, 14, 5)
+  const parentOf = (n: string) => bones[n].parent!.name
+  const local: Record<string, Vector3> = {}
+  const relative: Record<string, Quaternion> = {}
+  for (const n of Object.keys(bones)) {
+    const p = parentOf(n)
+    if (!bones[p]) continue
+    local[n] = P0[n].clone().sub(P0[p]).applyQuaternion(Q0[p].clone().invert())
+    relative[n] = Q0[p].clone().invert().multiply(Q0[n])
   }
-  const bike = f.mesh()
-  const lampLens = new Mesh(new CircleGeometry(0.06, 14), new MeshBasicMaterial({ color: 0x6a5a40 }))
-  lampLens.position.set(0, 0.9, -0.76)
-  lampLens.rotation.y = Math.PI
-  const lamp = new Group()
-  lamp.position.set(0, 0.9, -0.77)
-
-  const crankset = new Kit()
-    .rod([0.09, 0, 0], [0.09, -0.17, 0], 0.012, 0xb9bec4).rod([-0.09, 0, 0], [-0.09, 0.17, 0], 0.012, 0xb9bec4)
-    .add(new TorusGeometry(0.085, 0.01, 4, 20), 0x8b9198, [0.05, 0, 0], [0, Math.PI / 2, 0]).mesh()
-  crankset.position.set(...crank)
-
-  // Upper body: a loose football jersey, white with a red border.
-  const body = new Group()
-  body.position.set(0, 1.03, 0.25)
-  const t = new Kit()
-  t.drum(0.185, 0.17, 0.5, JERSEY, [0, 0.3, 0], [0, 0, 0], 12)
-  t.drum(0.178, 0.181, 0.05, RED, [0, 0.045, 0], [0, 0, 0], 12)
-  t.ball(0.19, JERSEY, [0, 0.55, 0], [1.08, 0.45, 1], 2)
-  t.drum(0.066, 0.075, 0.14, SKIN, [0, 0.66, -0.01], [0, 0, 0], 8)
-  t.drum(0.085, 0.09, 0.03, RED, [0, 0.625, 0], [0, 0, 0], 10)
-  const torso = t.mesh(new MeshLambertMaterial({ vertexColors: true }))
-  torso.scale.z = 0.68
-  const number = new Mesh(
-    new PlaneGeometry(0.27, 0.27),
-    new MeshLambertMaterial({
-      transparent: true,
-      map: paint(256, 256, (c) => {
-        c.fillStyle = '#c3142d'
-        c.textAlign = 'center'
-        c.textBaseline = 'middle'
-        c.font = '800 190px "Anek Latin Variable", sans-serif'
-        c.fillText('09', 128, 140)
-      }),
-    })
-  )
-  number.position.set(0, 0.35, 0.132)
-  const h = new Kit()
-  h.ball(0.135, SKIN, [0, 0, 0], [0.9, 1.08, 0.98], 2)
-  h.ball(0.03, SKIN, [0, -0.01, -0.135])
-  h.ball(0.03, SKIN, [0.122, -0.01, 0.01]).ball(0.03, SKIN, [-0.122, -0.01, 0.01])
-  h.ball(0.148, INK, [0, 0.045, 0.024], [0.96, 0.98, 1], 2)
-  for (const [x, y, z, r] of [[0.05, 0.15, -0.07, 0.06], [-0.05, 0.155, -0.06, 0.065], [0, 0.17, 0.02, 0.07], [0.08, 0.11, 0.05, 0.06], [-0.08, 0.11, 0.05, 0.06]])
-    h.ball(r, INK, [x, y, z])
-  h.ball(0.016, INK, [0.045, 0.012, -0.124]).ball(0.016, INK, [-0.045, 0.012, -0.124])
-  const headMesh = h.mesh(new MeshLambertMaterial({ vertexColors: true }))
-  headMesh.position.set(0, 0.83, -0.02)
-  body.add(torso, number, headMesh)
-
-  // Cloth shoulder bag.
-  const bag = new Kit().box([0.07, 0.24, 0.28], 0xc78a3b, [0.215, 0.06, 0.05])
-    .tube([[0.2, 0.17, -0.06], [0.1, 0.45, -0.13], [-0.13, 0.6, 0], [0, 0.42, 0.15], [0.2, 0.17, 0.14]], 0.014, 0xc78a3b).mesh()
-  body.add(bag)
+  const P: Record<string, Vector3> = {}
+  const Q: Record<string, Quaternion> = {}
+  P.Root = P0.Root.clone()
+  Q.Root = Q0.Root.clone()
+  /** Moves a bone with its parent; `q` overrides its orientation in model space. */
+  const place = (n: string, q?: Quaternion) => {
+    const p = parentOf(n)
+    P[n] = local[n].clone().applyQuaternion(Q[p]).add(P[p])
+    Q[n] = q ?? Q[p].clone().multiply(relative[n])
+    bones[n].quaternion.copy(Q[p]).invert().multiply(Q[n])
+  }
+  const aim = (n: string, dir: Vector3, pole: Vector3, dir0: Vector3, pole0: Vector3) =>
+    basis(dir, pole).multiply(basis(dir0, pole0).invert()).multiply(Q0[n])
+  const between = (a: string, b: string) => P0[b].clone().sub(P0[a])
+  const length = (a: string, b: string) => P0[a].distanceTo(P0[b])
+  const pelvisLocal = bones.pelvis.parent!
 
   const limbs = [1, -1].map((side) => {
-    const thigh = capsule(0.078, TROUSER)
-    const shin = capsule(0.058, TROUSER)
-    const shoe = new Kit().box([0.09, 0.07, 0.24], 0xf1f1ec, [0, 0, -0.04]).box([0.092, 0.022, 0.25], RED, [0, -0.035, -0.04]).mesh()
-    const sleeve = capsule(0.06, JERSEY)
-    const upper = capsule(0.043, SKIN)
-    const fore = capsule(0.037, SKIN)
-    const hand = new Kit().ball(0.05, SKIN).mesh()
-    // Capsule ends stretch with the segment, so keep their unit length short.
-    for (const m of [thigh, shin, sleeve, upper, fore]) m.geometry.scale(1, 1 / 1.12, 1)
-    root.add(thigh, shin, shoe, sleeve, upper, fore, hand)
-    return { side, thigh, shin, shoe, sleeve, upper, fore, hand }
+    const e = side > 0 ? '_l' : '_r'
+    const hand0 = between(`hand${e}`, `middle_01${e}`).normalize()
+    const across = between(`index_01${e}`, `pinky_01${e}`).normalize()
+    // Palms face down and inwards at rest; pick the normal on that side.
+    const palm0 = new Vector3().crossVectors(hand0, across).normalize()
+    if (palm0.y > 0) palm0.negate()
+    const curl = new Vector3().crossVectors(hand0, palm0).normalize()
+    return {
+      side, e, hand0, palm0, curl,
+      upper: length(`upperarm${e}`, `lowerarm${e}`), fore: length(`lowerarm${e}`, `hand${e}`),
+      thigh: length(`thigh${e}`, `calf${e}`), shin: length(`calf${e}`, `foot${e}`),
+      d: {
+        upper: between(`upperarm${e}`, `lowerarm${e}`), fore: between(`lowerarm${e}`, `hand${e}`),
+        thigh: between(`thigh${e}`, `calf${e}`), shin: between(`calf${e}`, `foot${e}`), foot: between(`foot${e}`, `ball${e}`),
+      },
+    }
   })
-  root.add(front, rear, bike, lampLens, lamp, crankset, body)
+  const back = new Vector3(0, 0, -1)
+  const ahead = new Vector3(0, 0, 1)
 
-  const dim = new Color(0x6a5a40)
-  const lit = new Color(0xfff0c8)
+  const lamp = new Group()
+  lamp.position.set(0, 0.757, 0.46)
+  inner.add(lamp)
+
   return {
-    root,
-    lamp,
-    /** distance in metres; open 0..1 spreads the arms; beam 0..1 lights the lamp. */
-    update(distance: number, open: number, beam: number, look: number, time: number) {
-      front.rotation.x = rear.rotation.x = -distance / 0.365
-      const a = -distance / 0.95
-      const coast = a * (1 - open) // pedals ease to level in the air
-      crankset.rotation.x = coast
-      const breathe = Math.sin(time * 1.6) * 0.006
-      body.rotation.x = lerp(-0.2, 0.06, open)
-      body.position.y = 1.03 + 0.012 * Math.sin(coast * 2) + breathe + open * 0.05
-      headMesh.rotation.set(lerp(0.14, -0.12, open), look, 0)
-      lampLens.material.color.copy(dim).lerp(lit, beam)
-      body.updateMatrix()
-      for (const L of limbs) {
-        const s = L.side
-        const turn = coast + (s > 0 ? Math.PI : 0)
-        const pedal = new Vector3(s * 0.12, crank[1] + Math.cos(turn) * 0.17, crank[2] + Math.sin(turn) * 0.17)
-        const hip = new Vector3(s * 0.085, body.position.y - 0.01, 0.23)
-        const ankle = pedal.clone().add(new Vector3(0, 0.09, 0.05))
-        const knee = joint(hip, ankle, 0.46, 0.45, new Vector3(s * 0.12, 0.25, -1))
-        span(L.thigh, hip, knee)
-        span(L.shin, knee, ankle)
-        L.shoe.position.copy(pedal).add(new Vector3(0, 0.04, -0.01))
-        const shoulder = new Vector3(s * 0.185, 0.54, 0).applyMatrix4(body.matrix)
-        const grip = new Vector3(s * 0.28, 1.11, -0.2)
-        const wide = new Vector3(s * 0.7, 1.86 + Math.sin(time * 5 + s) * 0.02, 0.06)
-        const hand = grip.lerp(wide, open)
-        const elbow = joint(shoulder, hand, 0.3, 0.29, new Vector3(s * 0.7, -0.6, 0.35))
-        span(L.upper, shoulder, elbow)
-        span(L.fore, elbow, hand)
-        span(L.sleeve, shoulder, shoulder.clone().lerp(elbow, 0.62))
-        L.hand.position.copy(hand)
+    root, lamp,
+    /** Sky brightness, so chrome and skin follow the colour script. */
+    shine(level: number) {
+      for (const m of metals) m.envMapIntensity = level
+    },
+    /** distance in metres; open 0..1 spreads the arms; look turns the head; steer turns the bars; work 0..1 is pedalling effort. */
+    update(distance: number, open: number, look: number, steer: number, work: number, time: number) {
+      const d = distance / 1.1
+      front.quaternion.copy(frontRest).multiply(turn(X, d / WHEEL))
+      rear.quaternion.copy(rearRest).multiply(turn(X, d / WHEEL))
+      fork.quaternion.copy(forkRest).multiply(turn(Y, steer))
+      const a = d / WHEEL / 2.6 + 0.6
+      crank.quaternion.copy(crankRest).multiply(turn(X, a))
+      pedals.forEach((o) => (o.rotation.x = -a + 0.12 * Math.sin(a)))
+
+      const push = Math.sin(a) * work
+      const breath = Math.sin(time * 1.7)
+      P.pelvis = new Vector3(push * 0.006, 0.985 + open * 0.07 + 0.004 * Math.cos(a * 2) * work, -0.3 + open * 0.03)
+      Q.pelvis = turn(X, lerp(0.16, 0.02, open)).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
+      bones.pelvis.position.copy(P.pelvis).sub(P[pelvisLocal.name] ?? new Vector3()).applyQuaternion((Q[pelvisLocal.name] ?? new Quaternion()).clone().invert())
+      bones.pelvis.quaternion.copy(Q[pelvisLocal.name] ?? new Quaternion()).invert().multiply(Q.pelvis)
+      const bow = lerp(0.05, -0.06, open)
+      for (const n of ['spine_01', 'spine_02', 'spine_03']) {
+        place(n)
+        place(n, turn(X, bow + breath * 0.004).multiply(turn(Y, -push * 0.018)).multiply(turn(new Vector3(0, 0, 1), -push * 0.02)).multiply(Q[n]))
       }
+      place('neck_01')
+      place('neck_01', turn(X, lerp(-0.1, -0.08, open)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
+      place('head')
+      place('head', turn(Y, look * 0.6).multiply(turn(X, lerp(-0.08, -0.16, open))).multiply(Q.head))
+
+      limbs.forEach((L, i) => {
+        const { side: s, e } = L
+        // Arms: from the shoulder to the grip, or out into the wind.
+        place(`clavicle${e}`)
+        if (open > 0) place(`clavicle${e}`, turn(new Vector3(0, 0, 1), s * 0.14 * open).multiply(Q[`clavicle${e}`]))
+        const up = `upperarm${e}`, low = `lowerarm${e}`, hand = `hand${e}`
+        place(up)
+        const grip = new Vector3(s * 0.362, 1.145, 0.075).applyAxisAngle(Y, steer * 0.8)
+        const wide = P[up].clone().add(new Vector3(s * 0.485, 0.13 + Math.sin(time * 4 + s) * 0.012, 0.0))
+        const wrist = grip.lerp(wide, open)
+        const elbow = joint(P[up], wrist, L.upper, L.fore, new Vector3(s * lerp(0.75, 0.1, open), lerp(-0.8, -1, open), lerp(-0.45, -0.2, open)))
+        const upDir = elbow.clone().sub(P[up])
+        const foreDir = wrist.clone().sub(elbow)
+        const hinge = (dir: Vector3) => (open > 0.5 ? new Vector3(0, -1, -0.2) : back).clone().addScaledVector(dir.clone().normalize(), -0.001)
+        place(up, aim(up, upDir, hinge(upDir), L.d.upper, back))
+        place(low, aim(low, foreDir, hinge(foreDir), L.d.fore, back))
+        const palm = new Vector3(-s * lerp(0.35, -0.25, open), -1, lerp(-0.1, 0.3, open)).normalize()
+        const reach = new Vector3(s * lerp(-0.7, 0.97, open), lerp(-0.2, 0.24, open), lerp(0.7, 0.06, open)).normalize()
+        place(hand, aim(hand, reach, palm, L.hand0, L.palm0))
+        const inHand = Q[hand].clone().multiply(Q0[hand].clone().invert())
+        const bend = lerp(0.78, 0.07, open)
+        for (const f of FINGERS) for (let k = 1; k <= 3; k++) {
+          const n = `${f}_0${k}${e}`
+          if (bones[n]) place(n, inHand.clone().multiply(turn(L.curl, bend * k)).multiply(Q0[n]))
+        }
+        // Legs: the ball of each foot stays on its pedal.
+        const phase = a + (i === 0 ? 0 : Math.PI)
+        const pedal = new Vector3(s * 0.128, CRANK.y + Math.sin(phase) * 0.17, CRANK.z - Math.cos(phase) * 0.17)
+        const heel = 0.18 + 0.2 * Math.sin(phase + 0.5) // toes dip as the pedal comes up
+        const thigh = `thigh${e}`, calf = `calf${e}`, foot = `foot${e}`
+        place(thigh)
+        const ball = pedal.add(new Vector3(0, 0.052, 0))
+        const dirFoot = new Vector3(s * 0.03, L.d.foot.y, L.d.foot.z).applyAxisAngle(X, heel)
+        const ankle = ball.clone().sub(dirFoot)
+        const knee = joint(P[thigh], ankle, L.thigh, L.shin, new Vector3(s * 0.1, 0.35, 1))
+        const thighDir = knee.clone().sub(P[thigh])
+        const shinDir = ankle.clone().sub(knee)
+        place(thigh, aim(thigh, thighDir, ahead.clone().add(new Vector3(0, 0.6, 0)), L.d.thigh, ahead))
+        place(calf, aim(calf, shinDir, ahead, L.d.shin, ahead))
+        place(foot, aim(foot, dirFoot, Y, L.d.foot, Y))
+      })
     },
   }
 }

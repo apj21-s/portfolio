@@ -12,7 +12,7 @@ try {
   page.on('pageerror', (e) => console.log('pageerror', e.message))
   await page.setViewport({ width, height })
   await page.goto(url + '?stills')
-  await page.waitForFunction('window.ride', { timeout: 40000 })
+  await page.waitForFunction('window.ride?.draw', { timeout: 40000 })
   for (const p of list.split(',')) {
     const r = await page.evaluate((p, w, h) => {
       const canvas = document.querySelector('canvas')

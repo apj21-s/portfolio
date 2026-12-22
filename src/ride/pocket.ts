@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMes
 import { Kit, paint } from './kit'
 import { POCKET, R1, frame, lerp, smooth } from './track'
 import { light } from './terrain'
+import { maps } from './surface'
 
 /** Half-width and height of the pocket along its length, u from 0 (mouth) to 1. */
 const size = (u: number) => {
@@ -43,10 +44,11 @@ export function createPocket(planet: Group) {
   const lamp = { at: { value: new Vector3() }, dir: { value: new Vector3(0, 0, -1) }, power: { value: 0 } }
   const denim = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { ...light, lampAt: lamp.at, lampDir: lamp.dir, lampPower: lamp.power, len: { value: (POCKET.to - POCKET.from) * R1 } },
+    uniforms: { ...light, ...maps, lampAt: lamp.at, lampDir: lamp.dir, lampPower: lamp.power, len: { value: (POCKET.to - POCKET.from) * R1 } },
     vertexShader: `varying vec2 vUv; varying vec3 vPos, vN; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.); vPos = w.xyz; vN = mat3(modelMatrix)*normal; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */ `
       uniform vec3 sunDir, sun, sky, ground, lampAt, lampDir; uniform float lampPower, len;
+      precision highp sampler2DArray; uniform sampler2DArray surfaceMap, reliefMap;
       varying vec2 vUv; varying vec3 vPos, vN;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
@@ -57,14 +59,16 @@ export function createPocket(planet: Group) {
         vec3 nrm = normalize(vN); if (dot(nrm, view) < 0.) nrm = -nrm;
         float inside = step(0., dot(vN, view));
         vec2 p = vUv;
-        float twill = p.x + p.y;
-        float aa = 1. - smoothstep(.25, .9, fwidth(twill*16.));
-        float weave = (sin(twill*16.*6.2832)*.5 + .5) * aa + .5*(1.-aa);
-        float slub = n(vec2(p.x*2.2, p.y*46.))*.5 + n(vec2(p.x*40., p.y*3.))*.5;
+        vec3 photo = texture(surfaceMap, vec3(p.yx * .62, 8.)).rgb;
+        vec3 bump = texture(reliefMap, vec3(p.yx * .62, 8.)).xyz;
+        float weave = dot(photo, vec3(.33)) * 3.2;
         float edge = min(p.x, len - p.x);
-        float worn = smoothstep(.9,.0,edge)*.55 + smoothstep(.55,.8,n(p*1.1))*.28;
-        vec3 indigo = mix(vec3(.055,.105,.23), vec3(.17,.27,.45), weave*.55 + slub*.35);
-        indigo = mix(indigo, vec3(.42,.52,.66), worn*(.45+.55*weave));
+        float worn = smoothstep(.9,.0,edge)*.4 + smoothstep(.55,.8,n(p*1.1))*.18;
+        vec3 indigo = photo * vec3(.8,.72,.86) * mix(.55, 1., bump.z);
+        indigo = mix(indigo, vec3(.42,.52,.66), worn*(.3+.6*weave));
+        // Fold shading from the photo's relief, along and around the pocket.
+        vec3 alongT = normalize(dFdx(vPos)*dFdy(p.y) - dFdy(vPos)*dFdx(p.y) + 1e-6), aroundT = cross(nrm, alongT);
+        nrm = normalize(nrm + (alongT*(bump.y*2.-1.) + aroundT*(bump.x*2.-1.)) * .9);
         // Felled seams run the length of the pocket; hems sit at both ends.
         float s1 = abs(p.y - 3.25), s2 = abs(p.y - 9.6);
         float seam = min(s1, s2);
@@ -84,8 +88,8 @@ export function createPocket(planet: Group) {
         float cone = smoothstep(.66,.95, dot(toLamp, lampDir));
         float spill = .16/(1.+dist*dist*.55);
         float fall = 1./(1. + dist*dist*.055);
-        inner += vec3(1.,.8,.5) * lampPower * (cone*fall*6.*(.35+.65*max(0.,dot(nrm,-toLamp))) + spill*4.5);
-        vec3 c = base * mix(lit, inner, inside) + inside*lampPower*cone*fall*vec3(.2,.125,.05)*(.5+.5*weave);
+        inner += vec3(1.,.8,.5) * lampPower * (cone*fall*15.*(.35+.65*max(0.,dot(nrm,-toLamp))) + spill*4.5);
+        vec3 c = base * mix(lit, inner, inside) + inside*lampPower*cone*fall*vec3(.26,.17,.07)*(.4+.4*weave);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -125,8 +129,8 @@ export function createPocket(planet: Group) {
       c.fillText('Stride', 256, 184)
     }) })
   )
-  place(patch, 0.002, 0, size(0).h + 0.52)
-  patch.rotateX(-0.12)
+  place(patch, -0.004, 0, size(0).h - 0.2)
+  patch.rotateX(0.1)
 
   // Stitched figures on the wall: the error before, then after.
   const figure = (text: string, note: string) => new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, map: paint(1024, 512, (c) => {

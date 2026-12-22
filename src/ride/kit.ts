@@ -4,19 +4,48 @@ import {
   CatmullRomCurve3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { detailMaterial, layerId, type Layer } from './surface'
 
 type V3 = [number, number, number]
-export const solid = new MeshLambertMaterial({ vertexColors: true })
-export const glow = new MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 })
+export const solid = detailMaterial()
 
 /** Collects coloured primitives and merges them, so each landmark costs one draw call. */
 export class Kit {
   private parts: BufferGeometry[] = []
+  private layer = -1
+  private scale = 1
+  private spin = false
+
+  /** Photographed material for the parts that follow. `scale` is texture repeats per metre; none means plain paint. */
+  of(layer?: Layer, scale = 0.6, spin = false) {
+    this.layer = layer ? layerId(layer) : -1
+    this.scale = scale
+    this.spin = spin
+    return this
+  }
 
   add(geometry: BufferGeometry, color: number | string, at: V3 = [0, 0, 0], turn: V3 = [0, 0, 0], scale: V3 | number = 1) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone()
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name)
     const s = typeof scale === 'number' ? new Vector3(scale, scale, scale) : new Vector3(...scale)
+    if (!g.attributes.normal) g.computeVertexNormals()
+    // Box projection in the part's own space, so grain follows each plank and column.
+    const n0 = g.attributes.position.count
+    const at0 = g.attributes.position
+    const nm = g.attributes.normal
+    const metre = new Float32Array(n0 * 2)
+    const layers = new Float32Array(n0).fill(this.layer)
+    const shift = (this.parts.length * 0.377) % 1
+    for (let i = 0; i < n0; i += 3) {
+      const ax = Math.abs(nm.getX(i) + nm.getX(i + 1) + nm.getX(i + 2)), ay = Math.abs(nm.getY(i) + nm.getY(i + 1) + nm.getY(i + 2)), az = Math.abs(nm.getZ(i) + nm.getZ(i + 1) + nm.getZ(i + 2))
+      for (let j = i; j < i + 3; j++) {
+        const x = at0.getX(j) * s.x, y = at0.getY(j) * s.y, z = at0.getZ(j) * s.z
+        const [a, b] = ay > ax && ay > az ? [x, z] : ax > az ? [z, y] : [x, y]
+        metre.set(this.spin ? [b * this.scale + shift, a * this.scale + shift] : [a * this.scale + shift, b * this.scale + shift], j * 2)
+      }
+    }
+    g.setAttribute('metre', new BufferAttribute(metre, 2))
+    g.setAttribute('layer', new BufferAttribute(layers, 1))
     g.applyMatrix4(new Matrix4().compose(new Vector3(...at), new Quaternion().setFromEuler(new Euler(...turn)), s))
     const c = new Color(color)
     const count = g.attributes.position.count
@@ -63,7 +92,7 @@ export class Kit {
     return g
   }
   mesh(material: Material = solid, settle = 0) {
-    return new Mesh(this.geometry(settle), material)
+    return shadowed(new Mesh(this.geometry(settle), material))
   }
 }
 
@@ -89,4 +118,9 @@ export function seeded(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+export function shadowed<T extends Mesh>(m: T) {
+  m.castShadow = m.receiveShadow = true
+  return m
 }

@@ -36,14 +36,39 @@ export function curve(keys: [number, number][]) {
   }
 }
 
+/** A curve with its corners rounded off, so speed never changes abruptly. `width` is in units of p. */
+export function flow(keys: [number, number][], width: number) {
+  const N = 1600
+  const raw = curve(keys)
+  const reach = Math.ceil(width * N * 3)
+  const table = new Float64Array(N + 1)
+  for (let i = 0; i <= N; i++) {
+    let sum = 0
+    let total = 0
+    // Near the ends the window shrinks, so the first and last frames stay where they were placed.
+    const r = Math.min(reach, i, N - i)
+    for (let j = -r; j <= r; j++) {
+      const w = Math.exp(-0.5 * (j / (width * N)) ** 2)
+      sum += raw((i + j) / N) * w
+      total += w
+    }
+    table[i] = sum / total
+  }
+  return (x: number) => {
+    const t = clamp(x) * N
+    const i = Math.min(N - 1, Math.floor(t))
+    return lerp(table[i], table[i + 1], t - i)
+  }
+}
+
 /** Angle travelled around the planet. One full turn, so the end meets the start. */
-export const theta = curve([
+export const theta = flow([
   [0, 0.12], [0.1, 0.36], [0.17, 0.92], [0.24, 1.3], [0.3, 1.68], [0.36, 2.02], [0.42, 2.42],
   [0.48, 2.78], [0.52, 3.12], [0.57, 3.62], [0.6, 3.86], [0.68, 4.25], [0.78, 4.78], [0.86, 5.42], [0.93, 5.86], [1, 6.16],
-])
-export const radius = curve([
+], 0.005)
+export const radius = flow([
   [0, 4.4], [0.09, 4.5], [0.17, 6.6], [0.24, 7.6], [0.36, 9.4], [0.48, 11], [0.57, 12.2], [0.8, 12.6], [1, R1],
-])
+], 0.012)
 
 /** Sideways wander of the road, as a latitude in radians. */
 const bend = (t: number) => 0.085 * Math.sin(2 * t + 0.6) + 0.045 * Math.sin(5 * t + 1.9)
