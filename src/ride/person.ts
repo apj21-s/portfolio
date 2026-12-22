@@ -5,7 +5,7 @@ import { clamp, lerp } from './track'
 type V3 = [number, number, number]
 /** Landmarks of the grown face, in metres; brows and beard are drawn from these. */
 interface Face { scalp: V3; eye: V3; r: number; lip: V3; top: number; half: number; chin: number; tip: V3; neck: number }
-interface Shape { face: Face; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
+interface Shape { face: Face; scalps: [V3, V3, V3]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
 export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture }
 
 /** One moment of a life. Ages and hair run 0 (small boy), 1 (school), 2 (now). */
@@ -63,10 +63,44 @@ function lotus() {
   return t
 }
 
+/** Four sheets of hairs, side by side: three full, one with only a few stray hairs. Red is each hair's own shade. */
+function strandSheet() {
+  const W = 1024, H = 1024, Q = W / 4
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const g = c.getContext('2d')!
+  let seed = 7
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let b = 0; b < 4; b++) {
+    const x0 = b * Q, stray = b === 3, N = stray ? 9 : 120
+    g.save()
+    g.beginPath(); g.rect(x0 + 2, 0, Q - 4, H); g.clip()
+    for (let i = 0; i < N; i++) {
+      const u = stray ? 0.12 + 0.76 * rnd() : (i + rnd()) / N, e = Math.abs(u * 2 - 1)
+      const end = H * (stray ? 0.7 + 0.3 * rnd() : 1 - 0.30 * e * e - 0.42 * rnd() ** 1.6), pull = 0.55 + 0.4 * rnd()
+      const xa = x0 + 10 + u * (Q - 20), xb = x0 + Q / 2 + (u - 0.5) * (Q - 20) * pull + (rnd() - 0.5) * 34
+      const v = Math.round(60 + 195 * rnd())
+      g.fillStyle = `rgb(${v},${v},${v})`
+      const w = stray ? 1.6 : 2 + 2.4 * rnd(), bow = (rnd() - 0.5) * 26, y0 = rnd() ** 2 * 90 - 4
+      g.beginPath()
+      g.moveTo(xa, y0)
+      g.bezierCurveTo(xa - w + bow, H * 0.35, xb - w - bow, H * 0.62, xb, end)
+      g.bezierCurveTo(xb + w - bow, H * 0.62, xa + w + bow, H * 0.35, xa, y0)
+      g.fill()
+    }
+    g.restore()
+  }
+  const t = new CanvasTexture(c)
+  t.flipY = false
+  t.anisotropy = 8
+  return t
+}
+
 export function createPerson({ scene, shape, cloth }: PersonParts) {
   const j = shape.joints
   const u = {
-    uBeard: { value: 0 }, uYoung: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
+    uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
     uKantha: { value: lotus() as Texture }, uTail: { value: 0 }, uCloth: { value: cloth },
     uChest: { value: new Vector3(j.spine_03[2][1], j.neck_01[2][1], j.neck_01[2][2]) },
   }
@@ -129,7 +163,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               float t = clamp((e.x + .84) / 2.34, 0., 1.);
               float mid = 1.16 + .20 * smoothstep(0., .62, t) - .36 * smoothstep(.62, 1., t);
               float thick = mix(.24, .31, smoothstep(0., .3, t)) * (1. - .80 * smoothstep(.45, 1., t));
-              float body = soft(abs(e.y - mid) - thick, .13) * smoothstep(-.94, -.70, e.x) * (1. - smoothstep(1.30, 1.58, e.x));
+              float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.0, -.52, e.x) * (1. - smoothstep(1.30, 1.58, e.x));
               float lay = mix(1.15, -.25, smoothstep(.0, .55, t));
               return body * mix(.72, 1., hairs(vec2(abs(r.x), r.y), lay)) * step(0., r.z);
             }
@@ -308,27 +342,49 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
           .replace('#include <opaque_fragment>', `{ float rim = 1. - abs(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .55 + .010) * pow(rim, 2.6); }\n#include <opaque_fragment>`)
       }
     } else if (m.name === 'hair') {
-      s.roughness = 0.62
+      s.roughness = 0.78
       s.side = DoubleSide
+      s.map = strandSheet()
+      s.alphaTest = 0.38
+      s.alphaToCoverage = true
       s.onBeforeCompile = (p) => {
         rest(p)
-        p.uniforms.uYoung = u.uYoung
+        Object.assign(p.uniforms, { uYoung: u.uYoung, uScalp: u.uScalp })
+        // Light the hair as soft volume: each thin sheet borrows half its direction from the head beneath it.
+        p.vertexShader = p.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uScalp; attribute vec2 uv1; varying vec3 vAlong;')
+          .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nvec3 own = normalize(objectNormal);')
+          .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvec3 away = normalize(transformed - uScalp); if (dot(own, away) < 0.) own = -own; own = normalize(mix(own, away, .42));')
+          .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(own, 0.)).xyz);
+            vec2 o2 = uv1 * 2. - 1.; vec3 al = vec3(o2, 1. - abs(o2.x) - abs(o2.y)); if (al.z < 0.) al.xy = (1. - abs(al.yx)) * vec2(al.x >= 0. ? 1. : -1., al.y >= 0. ? 1. : -1.);
+            vAlong = normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(al, 0.)).xyz;`)
         p.fragmentShader = p.fragmentShader
-          .replace('#include <common>', `#include <common>\n${head} uniform float uYoung;
-            /** Fine hairs running down each lock: rises and falls across it, wandering a little along it. */
-            float strands(vec2 q) { float a = abs(q.x * 2. - 1.) + .012 * sin(q.y * 9.); return .40 * sin(a * 19. + q.y * 1.7) + .34 * sin(a * 43. - q.y * 2.6) + .26 * sin(a * 83. + q.y * 3.1); }`)
+          .replace('#include <common>', `#include <common>\n${head} uniform float uYoung; varying vec3 vAlong;`)
+          .replace('#include <map_fragment>', '')
           .replace('#include <color_fragment>', /* glsl */ `
-            float st = strands(vMark);
-            vec3 c = mix(vec3(.0120, .0066, .0045), vec3(.0560, .0285, .0160), clamp(smoothstep(.15, 1., vMark.y) * .55 + .22 + st * .20, 0., 1.)) * mix(vec3(1.), vec3(.55, .60, .68), min(1., uYoung * 1.6));
-            c *= mix(.22, 1.18, smoothstep(.02, .62, vColor.g));
-            diffuseColor.rgb = mix(vec3(.0085, .0055, .0045), c, vColor.r);`)
-          .replace('#include <normal_fragment_maps>', /* glsl */ `
-            { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
-              float det = dot(dx, r1); float h = st * .0007 * vColor.r * (1. - smoothstep(.10, .45, fwidth(vMark.x) * 20.));
-              vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - grad); }`)
+            vec4 st = texture2D(map, vMark);
+            float cap = 1. - step(.5, vColor.r), along = vMark.y, open = smoothstep(.02, .60, vColor.g);
+            vec3 c = mix(vec3(.0075, .0046, .0034), vec3(.0370, .0190, .0112), clamp(.18 + .42 * smoothstep(.1, 1., along) + (st.r - .5) * .55, 0., 1.)) * vColor.b;
+            c *= mix(vec3(1.), vec3(.50, .56, .64), min(1., uYoung * 1.6)) * mix(.20, 1.15, open);
+            diffuseColor.rgb = mix(c, vec3(.0070, .0048, .0040), cap);
+            // Far away the gaps between hairs are smaller than a pixel, so only the tips stay ragged.
+            float far = smoothstep(.012, .035, fwidth(vMark.x)) * (1. - smoothstep(.55, .85, along));
+            diffuseColor.a = max(mix(st.a, 1., cap), far);`)
+          .replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal); { vec3 V = normalize(vViewPosition); normal = normalize(normal + V * max(0., .30 - dot(normal, V))); } vec3 nonPerturbedNormal = normal;`)
           .replace('#include <opaque_fragment>', /* glsl */ `
-            { float rim = 1. - abs(dot(normal, normalize(vViewPosition)));
-              outgoingLight += (vec3(.10, .055, .032) * hemisphereLights[0].skyColor * .10 + diffuseColor.rgb * .8) * pow(rim, 3.) * smoothstep(.1, .7, vColor.g) * vColor.r; }
+            outgoingLight -= totalSpecular * .92;
+            { // Light glances off hair in bands that run across the strands.
+              vec3 T = normalize(vAlong);
+              T = normalize(T + normal * ((st.r - .5) * .42 - .08)); vec3 V = normalize(vViewPosition);
+              #if NUM_DIR_LIGHTS > 0
+              for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+                vec3 L = directionalLights[i].direction, H = normalize(L + V);
+                float th = dot(T, H), s0 = max(0., 1. - th * th), lit = smoothstep(-.1, .7, dot(normal, L));
+                outgoingLight += directionalLights[i].color * lit * open * (1. - cap) * (vec3(.020, .0155, .0125) * pow(s0, 40.) * (.25 + st.r) + vec3(.022, .0112, .0063) * pow(s0, 7.)) * mix(1., .45, min(1., uYoung * 1.6));
+              }
+              #endif
+            }
             #include <opaque_fragment>`)
       }
     } else if (m.name === 'shoes') {
@@ -396,6 +452,7 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
         for (const o of worn) o.matrix.copy(meshes[0].skeleton.boneInverses[spine])
       }
       u.uBeard.value = life.beard
+      blend(shape.scalps, h, u.uScalp.value)
       u.uYoung.value = w[0] + w[1] * 0.35
       const o = clamp(life.outfit, 0, 2.9999)
       u.uOutfit.value = o

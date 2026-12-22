@@ -1,39 +1,62 @@
 import { BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Mesh, Object3D, PlaneGeometry, Points, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3, type Texture } from 'three'
-import { clamp, window4 } from './track'
+import { clamp, lerp, smooth } from './track'
+import { maps } from './surface'
 import { seeded } from './kit'
 import { light } from './terrain'
 
 /** The colour script. One row per beat of the story; the ride blends between rows. */
 type Row = { p: number; top: number; low: number; sun: number; power: number; sky: number; ground: number; az: number; el: number; stars: number; cloud: number }
 const script: Row[] = [
-  { p: 0.0, top: 0x04060b, low: 0x0b0e16, sun: 0xfff3e2, power: 2.5, sky: 0x1b2740, ground: 0x0a0c12, az: 0.9, el: 0.28, stars: 1, cloud: 0 },
-  { p: 0.095, top: 0x04060b, low: 0x0f1420, sun: 0xfff3e2, power: 2.5, sky: 0x1b2740, ground: 0x0a0c12, az: 0.85, el: 0.26, stars: 1, cloud: 0 },
-  { p: 0.12, top: 0x101f40, low: 0x7a5670, sun: 0xffc9a0, power: 2.6, sky: 0x33456e, ground: 0x241d26, az: 0.8, el: 0.24, stars: 0.6, cloud: 0 },
-  { p: 0.15, top: 0x2f4f80, low: 0xf3a56f, sun: 0xffb070, power: 2.9, sky: 0x54719f, ground: 0x4c3226, az: 0.75, el: 0.24, stars: 0.12, cloud: 0.35 },
-  { p: 0.23, top: 0x3f86bf, low: 0xf2dfc0, sun: 0xffdca8, power: 3.0, sky: 0x7aa2c4, ground: 0x5a432c, az: 0.7, el: 0.45, stars: 0, cloud: 0.9 },
-  { p: 0.375, top: 0x3b8fcb, low: 0xdcecf0, sun: 0xffe7c2, power: 3.1, sky: 0x86adc9, ground: 0x5c4c30, az: 0.6, el: 0.7, stars: 0, cloud: 1 },
-  { p: 0.42, top: 0x2c2c5c, low: 0xec7b4b, sun: 0xff8d4e, power: 2.3, sky: 0x4d4c7d, ground: 0x43262a, az: -0.8, el: 0.2, stars: 0.3, cloud: 0.8 },
-  { p: 0.47, top: 0x12142c, low: 0x6b3a50, sun: 0xb9b4e0, power: 0.75, sky: 0x33365f, ground: 0x20151f, az: -0.7, el: 0.5, stars: 1, cloud: 0.3 },
-  { p: 0.52, top: 0x4b7fa6, low: 0xdbe4dc, sun: 0xffe0b0, power: 2.8, sky: 0x7d9cb5, ground: 0x54432f, az: -0.6, el: 0.6, stars: 0, cloud: 1 },
-  { p: 0.59, top: 0x4a5a68, low: 0xa8b1b0, sun: 0xdadfe2, power: 1.5, sky: 0x74838e, ground: 0x3d3a36, az: -0.5, el: 0.7, stars: 0, cloud: 1 },
-  { p: 0.625, top: 0x232c35, low: 0x3a4348, sun: 0xdadfe2, power: 0.0, sky: 0x6b6a72, ground: 0x7d5a33, az: -0.4, el: 0.7, stars: 0, cloud: 0.6 },
-  { p: 0.68, top: 0x3a90d2, low: 0xe6f0ee, sun: 0xffe7c2, power: 0.0, sky: 0x6b6a72, ground: 0x7d5a33, az: 0.2, el: 0.7, stars: 0, cloud: 1 },
-  { p: 0.762, top: 0x3a90d2, low: 0xe6f0ee, sun: 0xffe7c2, power: 0.0, sky: 0x6b6a72, ground: 0x7d5a33, az: 0.4, el: 0.7, stars: 0, cloud: 1 },
-  { p: 0.785, top: 0x3a90d2, low: 0xe6f0ee, sun: 0xffecc9, power: 3.2, sky: 0x8bb2cc, ground: 0x5c4c30, az: 0.5, el: 0.75, stars: 0, cloud: 1 },
-  { p: 0.9, top: 0x3b86c2, low: 0xefe2c6, sun: 0xffdba0, power: 3.1, sky: 0x80a4bf, ground: 0x5a4630, az: 0.7, el: 0.5, stars: 0, cloud: 1 },
-  { p: 0.955, top: 0x3478b4, low: 0xf0dcb8, sun: 0xffd6a0, power: 3.1, sky: 0x7899b8, ground: 0x5a4532, az: -0.2, el: 0.55, stars: 0, cloud: 1 },
-  { p: 1.0, top: 0x2c5f97, low: 0xf6d2a6, sun: 0xffc585, power: 3.1, sky: 0x6a88ac, ground: 0x5a4232, az: -1.15, el: 0.55, stars: 0.15, cloud: 1 },
+  { p: 0, top: 0x04060b, low: 0x0b0e16, sun: 0xffd2a0, power: 1.7, sky: 0x1b2740, ground: 0x0a0c12, az: 1.25, el: 0.34, stars: 1, cloud: 0 },
+  { p: 0.052, top: 0x04060b, low: 0x121624, sun: 0xffd2a0, power: 1.9, sky: 0x22304e, ground: 0x0e1017, az: 1.25, el: 0.34, stars: 1, cloud: 0 },
+  { p: 0.074, top: 0x3a6aa0, low: 0xf7c98a, sun: 0xffd9a0, power: 2.9, sky: 0x6f8fb4, ground: 0x5a432c, az: 0.95, el: 0.3, stars: 0.1, cloud: 0.3 },
+  { p: 0.1, top: 0x4a9bd0, low: 0xf6e3bd, sun: 0xffe4b4, power: 3.1, sky: 0x7fa8c6, ground: 0x5c4a30, az: 0.8, el: 0.55, stars: 0, cloud: 0.8 },
+  { p: 0.15, top: 0x4a9bd0, low: 0xf3e6cc, sun: 0xffe9c6, power: 3.0, sky: 0x84aac4, ground: 0x5c4c34, az: 0.7, el: 0.6, stars: 0, cloud: 0.8 },
+  { p: 0.175, top: 0xb4bfc6, low: 0xe6e9e8, sun: 0xf4f3ee, power: 1.9, sky: 0xa3adb4, ground: 0x77736c, az: 0.7, el: 0.7, stars: 0, cloud: 0.6 },
+  { p: 0.236, top: 0x8b9ba6, low: 0xdadedd, sun: 0xeceae4, power: 1.7, sky: 0x97a3ab, ground: 0x6c675f, az: 0.6, el: 0.65, stars: 0, cloud: 0.7 },
+  { p: 0.25, top: 0x3c5c8c, low: 0xf5a873, sun: 0xffb070, power: 2.7, sky: 0x5d779f, ground: 0x4c3226, az: 1.25, el: 0.18, stars: 0.1, cloud: 0.5 },
+  { p: 0.262, top: 0x3f95d0, low: 0xe6f0ee, sun: 0xfff0d4, power: 3.2, sky: 0x86adc9, ground: 0x5c4c30, az: 0.4, el: 0.95, stars: 0, cloud: 1 },
+  { p: 0.274, top: 0x47407a, low: 0xee7d4b, sun: 0xff8d4e, power: 2.4, sky: 0x5a5486, ground: 0x43262a, az: -1.2, el: 0.17, stars: 0.2, cloud: 0.8 },
+  { p: 0.281, top: 0x0a0d22, low: 0x2a2540, sun: 0xb9c4ff, power: 0, sky: 0x2c3158, ground: 0x17131d, az: -1.25, el: 0.12, stars: 1, cloud: 0.2 },
+  { p: 0.2815, top: 0x0a0d22, low: 0x2a2540, sun: 0xb9c4ff, power: 0, sky: 0x2c3158, ground: 0x17131d, az: 1.0, el: 0.5, stars: 1, cloud: 0.2 },
+  { p: 0.287, top: 0x0a0d22, low: 0x241f3a, sun: 0xb9c4ff, power: 0.9, sky: 0x2c3158, ground: 0x17131d, az: 0.8, el: 0.6, stars: 1, cloud: 0.2 },
+  { p: 0.293, top: 0x10142c, low: 0x2f2a44, sun: 0xb9c4ff, power: 0, sky: 0x333a62, ground: 0x1a151f, az: 1.2, el: 0.2, stars: 0.8, cloud: 0.4 },
+  { p: 0.299, top: 0x64737e, low: 0xa9b2b3, sun: 0xdadfe2, power: 1.6, sky: 0x77858f, ground: 0x3f3b36, az: 1.0, el: 0.5, stars: 0, cloud: 1 },
+  { p: 0.306, top: 0x4196cf, low: 0xefe6c8, sun: 0xfff0d4, power: 3.2, sky: 0x86adc9, ground: 0x5c4c30, az: 0.2, el: 0.95, stars: 0, cloud: 1 },
+  { p: 0.314, top: 0x47407a, low: 0xee7d4b, sun: 0xff8d4e, power: 2.4, sky: 0x5a5486, ground: 0x43262a, az: -1.2, el: 0.17, stars: 0.2, cloud: 0.8 },
+  { p: 0.32, top: 0x0a0d22, low: 0x2a2540, sun: 0xdfe6ff, power: 0, sky: 0x2c3158, ground: 0x17131d, az: -1.25, el: 0.12, stars: 1, cloud: 0.1 },
+  { p: 0.3205, top: 0x0a0d22, low: 0x2a2540, sun: 0xdfe6ff, power: 0, sky: 0x2c3158, ground: 0x17131d, az: 0.8, el: 0.35, stars: 1, cloud: 0.1 },
+  { p: 0.332, top: 0x05060f, low: 0x14142a, sun: 0xe6ebff, power: 2.0, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.38, stars: 1, cloud: 0 },
+  { p: 0.374, top: 0x05060f, low: 0x101224, sun: 0xe6ebff, power: 2.3, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.38, stars: 1, cloud: 0 },
+  { p: 0.39, top: 0xd8c6a2, low: 0xf1e4c8, sun: 0xffe9c8, power: 2.7, sky: 0xb7a98c, ground: 0x7a6444, az: 0.5, el: 0.75, stars: 0, cloud: 0 },
+  { p: 0.407, top: 0xd8c6a2, low: 0xf1e4c8, sun: 0xffe9c8, power: 2.7, sky: 0xb7a98c, ground: 0x7a6444, az: 0.5, el: 0.75, stars: 0, cloud: 0 },
+  { p: 0.422, top: 0xd9953f, low: 0xffe0a0, sun: 0xffd089, power: 3.2, sky: 0xb99a72, ground: 0x6b4a2a, az: -0.7, el: 0.34, stars: 0, cloud: 0.5 },
+  { p: 0.476, top: 0xc98a42, low: 0xffdc9c, sun: 0xffca80, power: 3.1, sky: 0xb0926c, ground: 0x654628, az: -0.8, el: 0.28, stars: 0, cloud: 0.6 },
+  { p: 0.496, top: 0x59646c, low: 0x8f989a, sun: 0xc9d0d4, power: 1.0, sky: 0x6b777f, ground: 0x3d3a36, az: -0.8, el: 0.4, stars: 0, cloud: 1 },
+  { p: 0.516, top: 0x0f131d, low: 0x262c38, sun: 0x9fb0d8, power: 0.4, sky: 0x2f3850, ground: 0x16151a, az: -0.7, el: 0.6, stars: 0.1, cloud: 0.4 },
+  { p: 0.575, top: 0x141926, low: 0x2f3340, sun: 0x9fb0d8, power: 0.45, sky: 0x343d55, ground: 0x18171c, az: -0.4, el: 0.6, stars: 0.1, cloud: 0.4 },
+  { p: 0.6, top: 0x1f2a40, low: 0x5a4a52, sun: 0xffb070, power: 0.8, sky: 0x44506e, ground: 0x2a2228, az: 0.9, el: 0.12, stars: 0.1, cloud: 0.7 },
+  { p: 0.622, top: 0x3f74ad, low: 0xffc27a, sun: 0xffd08c, power: 3.5, sky: 0x7f9cba, ground: 0x6b4a34, az: 0.95, el: 0.3, stars: 0, cloud: 1 },
+  { p: 0.665, top: 0x3f95d6, low: 0xfbe6c0, sun: 0xffe2ae, power: 3.2, sky: 0x86adc9, ground: 0x6b5138, az: 0.85, el: 0.55, stars: 0, cloud: 1 },
+  { p: 0.75, top: 0x3b8fcb, low: 0xe8ecdf, sun: 0xffe7c2, power: 3.1, sky: 0x86adc9, ground: 0x6b5138, az: 0.7, el: 0.65, stars: 0, cloud: 1 },
+  { p: 0.766, top: 0x2c2c5c, low: 0xec7b4b, sun: 0xff8d4e, power: 2.0, sky: 0x4d4c7d, ground: 0x43262a, az: -0.8, el: 0.18, stars: 0.3, cloud: 0.8 },
+  { p: 0.779, top: 0x0d1026, low: 0x4a2c48, sun: 0xb9b4e0, power: 0.75, sky: 0x33365f, ground: 0x20151f, az: -0.7, el: 0.5, stars: 1, cloud: 0.3 },
+  { p: 0.808, top: 0x0d1026, low: 0x4a2c48, sun: 0xb9b4e0, power: 0.75, sky: 0x33365f, ground: 0x20151f, az: -0.7, el: 0.5, stars: 1, cloud: 0.3 },
+  { p: 0.82, top: 0x5f7fb0, low: 0xf3b88a, sun: 0xffb98a, power: 1.8, sky: 0x6b7ba0, ground: 0x4a3432, az: -0.8, el: 0.2, stars: 0.1, cloud: 0.6 },
+  { p: 0.836, top: 0x2c2c5c, low: 0xec7b4b, sun: 0xff8d4e, power: 2.3, sky: 0x4d4c7d, ground: 0x43262a, az: -0.8, el: 0.2, stars: 0.3, cloud: 0.8 },
+  { p: 0.858, top: 0x151634, low: 0x7a3a48, sun: 0xc9b4d0, power: 0.8, sky: 0x3b3863, ground: 0x2a1a22, az: -0.7, el: 0.5, stars: 1, cloud: 0.3 },
+  { p: 0.886, top: 0x151634, low: 0x6b3a50, sun: 0xc9b4d0, power: 0.7, sky: 0x36365f, ground: 0x241820, az: -0.6, el: 0.6, stars: 1, cloud: 0.3 },
+  { p: 0.902, top: 0x232c35, low: 0x3a4348, sun: 0xdadfe2, power: 0, sky: 0x6b6a72, ground: 0x7d5a33, az: -0.4, el: 0.7, stars: 0, cloud: 0.6 },
+  { p: 0.944, top: 0x3a90d2, low: 0xe6f0ee, sun: 0xffe7c2, power: 0, sky: 0x6b6a72, ground: 0x7d5a33, az: 0.4, el: 0.7, stars: 0, cloud: 1 },
+  { p: 0.957, top: 0x3a90d2, low: 0xf1ead6, sun: 0xffecc9, power: 3.2, sky: 0x8bb2cc, ground: 0x5c4c30, az: 0.9, el: 0.55, stars: 0, cloud: 1 },
+  { p: 0.978, top: 0x5a8fc4, low: 0xf8d49a, sun: 0xffd9a0, power: 3.1, sky: 0x7f9cba, ground: 0x5a4630, az: 1.05, el: 0.36, stars: 0, cloud: 0.9 },
+  { p: 1, top: 0x5a8fc4, low: 0xf8cd8c, sun: 0xffd294, power: 3.1, sky: 0x7f9cba, ground: 0x5a4630, az: 1.1, el: 0.32, stars: 0, cloud: 0.9 },
 ]
 
 let cloudSheet: Texture
-let earthMap: Texture
 export async function loadSky(base: string) {
-  const e = new TextureLoader().loadAsync(`${base}ride/earth.webp`)
   cloudSheet = await new TextureLoader().loadAsync(`${base}ride/clouds.webp`)
   cloudSheet.colorSpace = SRGBColorSpace
-  earthMap = await e
-  earthMap.colorSpace = SRGBColorSpace
-  earthMap.anisotropy = 4
 }
 
 export function createSky() {
@@ -83,29 +106,22 @@ export function createSky() {
   }))
   stars.renderOrder = -1
 
-  // The Earth, seen from the starting moon. A quiet reminder of where the school rover was built.
-  const earth = new Mesh(new SphereGeometry(9, 64, 40), new ShaderMaterial({
-    uniforms: { sunDir: light.sunDir, map: { value: earthMap }, drift: { value: 0 } },
-    vertexShader: `varying vec3 vN, vP, vE; varying vec2 vUv; void main(){ vUv = uv; vP = normal; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vE = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }`,
+  // The moon: huge at the start, and the ground under his wheels in the fifth scene.
+  const moon = new Mesh(new SphereGeometry(1, 72, 48), new ShaderMaterial({
+    uniforms: { sunDir: { value: new Vector3(0.75, 0.42, 0.5).normalize() }, ...maps },
+    vertexShader: `varying vec3 vN, vP; void main(){ vP = normal; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 sunDir; uniform sampler2D map; uniform float drift; varying vec3 vN, vP, vE; varying vec2 vUv;
+      precision highp sampler2DArray; uniform sampler2DArray surfaceMap; uniform vec3 sunDir; varying vec3 vN, vP;
       float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
       float n(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
                    mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-      float fbm(vec3 p){ float s=0., a=.5; for(int i=0;i<6;i++){ s+=a*n(p); p=p*2.03+vec3(3.1,1.7,5.3); a*=.5; } return s; }
       void main(){
-        vec3 N = normalize(vN);
-        vec3 c = texture2D(map, vUv).rgb * 1.5;
-        // Weather: swirled noise, stretched along the parallels as real cloud bands are.
-        vec3 q = vP * vec3(2.6, 5.2, 2.6) + drift; q += 1.3 * vec3(fbm(q * 1.1), fbm(q * 1.1 + 7.), fbm(q * 1.1 + 13.));
-        float cloud = smoothstep(.5, .78, fbm(q)) ;
-        float d = max(0., dot(N, sunDir));
-        float facing = max(0., dot(N, normalize(vE)));
-        c = mix(c, vec3(.95), cloud * .9);
-        float air = pow(1. - facing, 2.6);
-        c = mix(c, vec3(.28,.52,.95), air * .75);
-        gl_FragColor = vec4(c * (smoothstep(-.05, .9, dot(N, sunDir)) * 1.3 + .006), 1.);
+        vec3 a = pow(abs(vP), vec3(5.)); a /= a.x + a.y + a.z; vec3 p = vP * 1.7;
+        vec3 c = texture(surfaceMap, vec3(p.yz, 0.)).rgb * a.x + texture(surfaceMap, vec3(p.xz, 0.)).rgb * a.y + texture(surfaceMap, vec3(p.xy, 0.)).rgb * a.z;
+        float seas = smoothstep(.45, .62, n(vP * 2.1 + 4.) * .65 + n(vP * 4.6) * .35);
+        c = vec3(dot(c, vec3(.33))) * vec3(1., .97, .92) * mix(2.6, 1.5, seas);
+        gl_FragColor = vec4(c * (smoothstep(-.08, .85, dot(normalize(vN), sunDir)) * 1.5 + .012), 1.);
         #include <colorspace_fragment>
       }`,
   }))
@@ -138,7 +154,7 @@ export function createSky() {
     o.updateMatrix()
     cloudMesh.setMatrixAt(i, o.matrix)
   }
-  group.add(dome, stars, cloudMesh, earth)
+  group.add(dome, stars, cloudMesh, moon)
 
   const A = new Color()
   const B = new Color()
@@ -172,10 +188,14 @@ export function createSky() {
       cloudUniforms.shade.value.copy(uniforms.top.value).lerp(uniforms.low.value, 0.55).multiplyScalar(0.86)
       cloudMesh.rotation.y = time * 0.004 + p * 2.2
       stars.rotation.x = p * 1.5
-      const e = 1 - window4(p, 0.1, 0.17, 2, 3)
-      earth.visible = e > 0.01
-      earth.position.set(-46, 24 + (1 - e) * 60, -92)
-      earth.rotation.set(0.42, time * 0.004 + 3.6, -0.1)
+      // Overhead at the start; later it comes down out of the night to meet the road.
+      const down = smooth(0.327, 0.352, p)
+      const early = p < 0.09
+      moon.visible = early || (p > 0.32 && p < 0.353)
+      if (early) moon.position.set(13, 15 + smooth(0.05, 0.085, p) * 60, 14)
+      else moon.position.set(lerp(-9, 0, down), lerp(20, -15, down), lerp(-64, -26, down))
+      moon.scale.setScalar(early ? 5.4 : lerp(6, 13, down))
+      moon.rotation.set(0.3, 0.8 + p * 3, 0)
     },
   }
 }

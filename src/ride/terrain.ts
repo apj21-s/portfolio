@@ -83,7 +83,6 @@ export function createTerrain() {
     const big = i < 22
     return { n: normalAt(random() * TAU, (random() < 0.5 ? -1 : 1) * (0.2 + random() * 1.15)), r: big ? 0.1 + random() * 0.17 : 0.03 + random() * 0.05 }
   })
-  const origin = normalAt(0.3)
   const n = new Vector3()
   for (let j = 0; j <= V; j++) {
     const q = (j / V) * 2 - 1
@@ -110,7 +109,8 @@ export function createTerrain() {
       tone[k * 2] = clamp(0.86 + crater * 3.2 + rim * 11 + (rough - 0.5) * 0.7, 0.5, 1.3)
       const h = heightAt(n)
       info[k * 4 + 1] = h
-      const reach = origin.angleTo(n) / Math.PI
+      // Life arrives in the order he rides the first lap, a little later far from the road.
+      const reach = clamp((((t - 0.12 + TAU) % TAU) / TAU) * 0.94 + Math.min(d, 1.2) * 0.05)
       info[k * 4 + 2] = reach * 0.86 + fine * 0.14
       let grass = grassAt(n, d, fine)
       let wet = 0

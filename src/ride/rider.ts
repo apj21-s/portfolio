@@ -163,7 +163,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
   let grown = -1
 
   return {
-    root, lamp,
+    root, lamp, human,
     /** How tall he is compared with now. */
     size: (a: number) => person.size(a),
     /** Sets age, hair, clothes and which bicycle he is on: `training` wheels 0 to 1, `big` 0 first bicycle to 1 full size. */
@@ -193,7 +193,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       for (const m of metals) m.envMapIntensity = level
     },
     /** turned: wheel travel in metres at full size; open 0..1 spreads the arms; look turns the head; steer turns the bars; work 0..1 is pedalling effort. */
-    update(turned: number, open: number, look: number, steer: number, work: number, time: number) {
+    update(turned: number, open: number, look: number, steer: number, work: number, time: number, nod = 0, sit = 0) {
       const d = turned / 1.1
       front.quaternion.copy(frontRest).multiply(turn(X, d / WHEEL))
       rear.quaternion.copy(rearRest).multiply(turn(X, d / WHEEL))
@@ -205,21 +205,25 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       if (first.root.visible) first.update(d, a, steer, learn)
       scarf.update(drape, 0.72 + 0.28 * open, d, time)
 
+      // On the doorstep he sits facing the road, a kite across his knees.
+      human.position.set(1.98 * sit, 0.02 * sit, 0.3 * sit)
+      human.rotation.y = -Math.PI * 0.5 * sit
       const push = Math.sin(a) * work
       const breath = Math.sin(time * 1.7)
       P.pelvis = new Vector3(push * 0.006, 0.985 + open * 0.07 + 0.004 * Math.cos(a * 2) * work, -0.3 + open * 0.03)
-      Q.pelvis = turn(X, lerp(0.16, 0.02, open)).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
+      P.pelvis.lerp(new Vector3(0, 0.47, -0.12), sit)
+      Q.pelvis = turn(X, lerp(lerp(0.16, 0.02, open), 0.1, sit)).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
       bones.pelvis.position.copy(P.pelvis).sub(P[pelvisLocal.name] ?? new Vector3()).applyQuaternion((Q[pelvisLocal.name] ?? new Quaternion()).clone().invert())
       bones.pelvis.quaternion.copy(Q[pelvisLocal.name] ?? new Quaternion()).invert().multiply(Q.pelvis)
-      const bow = lerp(0.05, -0.06, open)
+      const bow = lerp(lerp(0.05, -0.06, open), 0.13 - nod * 0.08, sit)
       for (const n of ['spine_01', 'spine_02', 'spine_03']) {
         place(n)
         place(n, turn(X, bow + breath * 0.004).multiply(turn(Y, -push * 0.018)).multiply(turn(new Vector3(0, 0, 1), -push * 0.02)).multiply(Q[n]))
       }
       place('neck_01')
-      place('neck_01', turn(X, lerp(-0.1, -0.08, open)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
+      place('neck_01', turn(X, lerp(-0.1, -0.08, open) + 0.22 * sit - nod * 0.3).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
       place('head')
-      place('head', turn(Y, look * 0.6).multiply(turn(X, lerp(-0.08, -0.16, open))).multiply(Q.head))
+      place('head', turn(Y, look * 0.6).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * sit - nod * 0.4)).multiply(Q.head))
 
       limbs.forEach((L, i) => {
         const { side: s, e } = L
@@ -230,7 +234,8 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
         place(up)
         const grip = new Vector3(s * 0.362, 1.145, 0.075).applyAxisAngle(Y, steer * 0.8)
         const wide = P[up].clone().add(new Vector3(s * 0.485, 0.13 + Math.sin(time * 4 + s) * 0.012, 0.0))
-        const wrist = grip.lerp(wide, open)
+        const brush = new Vector3(s * 0.13 + (s < 0 ? Math.sin(time * 2.1) * 0.05 : 0.05), 0.66, 0.30 + (s < 0 ? Math.cos(time * 1.7) * 0.03 : 0))
+        const wrist = grip.lerp(wide, open).lerp(brush, sit)
         const elbow = joint(P[up], wrist, L.upper, L.fore, new Vector3(s * lerp(0.75, 0.1, open), lerp(-0.8, -1, open), lerp(-0.45, -0.2, open)))
         const upDir = elbow.clone().sub(P[up])
         const foreDir = wrist.clone().sub(elbow)
@@ -249,7 +254,8 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
         // Legs: the ball of each foot stays on its pedal.
         const phase = a + (i === 0 ? 0 : Math.PI)
         const pedal = new Vector3(s * 0.128, CRANK.y + Math.sin(phase) * 0.17, CRANK.z - Math.cos(phase) * 0.17)
-        const heel = 0.18 + 0.2 * Math.sin(phase + 0.5) // toes dip as the pedal comes up
+        pedal.lerp(new Vector3(s * 0.12, 0.05, 0.52), sit)
+        const heel = (0.18 + 0.2 * Math.sin(phase + 0.5)) * (1 - sit) // toes dip as the pedal comes up
         const thigh = `thigh${e}`, calf = `calf${e}`, foot = `foot${e}`
         place(thigh)
         const ball = pedal.add(new Vector3(0, 0.052, 0))

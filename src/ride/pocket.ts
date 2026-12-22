@@ -186,9 +186,9 @@ export function createPocket(planet: Group) {
   return {
     lamp,
     update(p: number, R: number, t: number) {
-      group.visible = p > 0.5
+      group.visible = p > 0.862 && p < 0.985
       if (!group.visible) return
-      const rise = smooth(0.5, 0.565, p)
+      const rise = smooth(0.862, 0.888, p)
       group.scale.setScalar((R / R1) * lerp(0.78, 1, rise))
       const u = (t - POCKET.from) / (POCKET.to - POCKET.from)
       const near = (x: number) => Math.exp(-(((x - u - 0.1) / 0.2) ** 2))

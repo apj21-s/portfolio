@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, SRGBColorSpace, TextureLoader, Vector3, type Material, type Texture } from 'three'
 import { Kit, seeded, solid } from './kit'
-import { clamp, frame, lerp, normalAt, roadDistance, smooth } from './track'
+import { clamp, frame, lerp, normalAt, pAt, roadDistance, smooth, window4 } from './track'
 import { grassAt, heightAt, ponds, type Patch } from './terrain'
 
 interface Shape { v: number[][]; i: number[][] }
@@ -150,7 +150,7 @@ function tuft(cell: number, w: number, h: number, planes: number, sway: number, 
   return c.geometry()
 }
 
-interface Seed { n: Vector3; h: number; q: Quaternion; s: number; from: number; tint: Color }
+interface Seed { rank: number; n: Vector3; h: number; q: Quaternion; s: number; from: number; tint: Color }
 interface Prop { meshes: InstancedMesh[]; seeds: Seed[]; tall: number }
 
 export function createVegetation(planet: Group, patches: Patch[], keep: (t: number, lat: number, n: Vector3) => boolean) {
@@ -173,7 +173,7 @@ export function createVegetation(planet: Group, patches: Patch[], keep: (t: numb
       if (o.gap && seeds.some((s) => s.n.angleTo(n) < o.gap!)) continue
       const q = frame(t, lat).quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random() * 6.28))
       const g = lerp(...(o.tint ?? [0.82, 1.12]), random())
-      seeds.push({ n, h: heightAt(n), q, s: lerp(size[0], size[1], random()), from: 0.13 + clamp((t - 0.62) / 5.5) * 0.36 + random() * 0.05, tint: new Color(g * lerp(0.94, 1.14, random()), g, g * 0.94) })
+      seeds.push({ n, h: heightAt(n), q, s: lerp(size[0], size[1], random()), from: pAt(t) - 0.004 + random() * 0.004, rank: random(), tint: new Color(g * lerp(0.94, 1.14, random()), g, g * 0.94) })
     }
     const meshes = shapes.map(([g, m]) => {
       const mesh = new InstancedMesh(g, m, seeds.length)
@@ -205,7 +205,10 @@ export function createVegetation(planet: Group, patches: Patch[], keep: (t: numb
     update(p: number, R: number, eye: Vector3, time: number) {
       wind.value = time
       const far = eye.length()
-      const grow = clamp(R / 11, 0.5, 1)
+      // Fewer plants on the small world, none on the moon, and a drier land after the leap.
+      const moon = window4(p, 0.336, 0.35, 0.409, 0.42)
+      const grow = clamp(R / 11, 0.5, 1) * (1 - moon)
+      const share = lerp(0.42, 1, smooth(5, 9.5, R)) * lerp(1, 0.72, smooth(0.61, 0.65, p))
       const dir = eye.clone().multiplyScalar(1 / far)
       for (const { meshes, seeds, tall } of props) {
         // Horizon angle, widened by how far the plant stands up past it.
@@ -213,8 +216,8 @@ export function createVegetation(planet: Group, patches: Patch[], keep: (t: numb
         const small = tall < 0.45 && far - R > 16
         let k = 0
         if (!small) for (const s of seeds) {
-          if (p <= s.from || s.n.dot(dir) < edge) continue
-          const g = smooth(s.from, s.from + 0.055, p) * s.s * grow
+          if (p <= s.from || moon > 0.98 || s.rank > share || s.n.dot(dir) < edge) continue
+          const g = smooth(s.from, s.from + 0.014, p) * s.s * grow
           pos.copy(s.n).multiplyScalar(R * (1 + s.h) - 0.02)
           m.compose(pos, s.q, scale.setScalar(Math.max(g, 0.001)))
           for (const mesh of meshes) {
