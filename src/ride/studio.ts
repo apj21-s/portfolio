@@ -6,8 +6,7 @@ import { clamp, lerp, smooth } from './track'
 
 /** The whole life on one dial: 0 small boy, 1 school, 2 now. */
 export const lifeAt = (a: number): Life & { training: number; big: number } => ({
-  age: a, hair: a < 1 ? a : 1 + smooth(1.35, 2, a), beard: smooth(1.6, 2, a), outfit: a < 1 ? smooth(0.64, 0.86, a) : 1 + smooth(1.45, 1.75, a),
-  sleeve: smooth(1.62, 1.8, a), shorts: 1 - smooth(0.95, 1.3, a), bib: smooth(1.2, 1.35, a), training: 1 - smooth(0.18, 0.3, a),
+  age: a, hair: a < 1 ? a : 1 + smooth(1.46, 2, a), beard: smooth(1.6, 2, a), outfit: smooth(0.64, 0.86, a) + smooth(1.12, 1.3, a) + smooth(1.5, 1.76, a), training: 1 - smooth(0.18, 0.3, a),
   // The small bicycle lasts until he leaves home; the uniform comes after.
   big: clamp((a - 0.42) / 0.2),
 })
