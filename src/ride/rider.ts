@@ -225,7 +225,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       const crown = twist - hips - chest - eyes
       person.gaze(eyes, -alive.pitch * idle * 0.5)
       // Seeing you: brows up for a moment, then a smile that stays.
-      person.face(blinkAt(time), clamp(0.2 + 0.6 * idle + 0.5 * open), alive.wind, time, clamp(0.55 * idle + 0.45 * alive.wave + 0.7 * open))
+      person.face(blinkAt(time), clamp(0.15 + 0.45 * idle + 0.5 * open), alive.wind, time, clamp(0.55 * idle + 0.45 * alive.wave + 0.7 * open))
       nod += alive.pitch * idle
       look *= 1 - idle
       work *= 1 - idle

@@ -179,8 +179,8 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               vec2 e = vec2(abs(r.x) - ${n3(f.eye[0])}, r.y - ${n3(f.eye[1])}) / ${n3(f.r)};
               float t = clamp((e.x + 1.0) / 2.70, 0., 1.);
               // A relaxed brow: soft where it starts, highest past the middle, thin at the end.
-              float mid = 1.16 + .10 * uYoung + uLift * mix(.30, .20, t) + .17 * sin(min(1., t / .62) * 1.5708) - .36 * smoothstep(.60, 1., t);
-              float thick = mix(.11, .27, smoothstep(0., .30, t)) * (1. - .82 * smoothstep(.52, 1., t));
+              float mid = 1.05 + .18 * uYoung + uLift * mix(.30, .20, t) + .17 * sin(min(1., t / .62) * 1.5708) - .36 * smoothstep(.60, 1., t);
+              float thick = mix(.17, .33, smoothstep(0., .28, t)) * (1. - .84 * smoothstep(.50, 1., t));
               float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.15, -.50, e.x) * (1. - smoothstep(1.36, 1.76, e.x));
               float lay = mix(1.15, -.25, smoothstep(.0, .55, t));
               return body * mix(.72, 1., hairs(vec2(abs(r.x), r.y), lay)) * step(0., r.z);
@@ -188,20 +188,20 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             float beard(vec3 r) {
               float x = abs(r.x), M = ${n3(f.half)}, k = x / M, D = ${n3(f.lip[1] - f.chin)};
               float up = (r.y - ${n3(f.top)}) / 1.14 - .0085 * smoothstep(.3, 1.1, k) + .001, low = (r.y - ${n3(f.lip[1])}) / D, back = (${n3(f.lip[2])} - r.z) / 1.14;
-              float mid = .0056 - .0006 * smoothstep(0., .7, k) - .0040 * smoothstep(.85, 1.35, k);
-              float thick = mix(.0034, .0052, smoothstep(.04, .34, k)) * (1. - .78 * smoothstep(.55, 1.28, k));
+              float mid = .0052 - .0030 * smoothstep(.2, .8, k) - .0085 * smoothstep(.75, 1.30, k);
+              float thick = mix(.0042, .0054, smoothstep(.04, .34, k)) * (1. - .70 * smoothstep(.60, 1.32, k));
               float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.12, 1.34, k)) * mix(.60, .94, smoothstep(.02, .22, k)) * step(back, .040);
               float soul = soft(k - .10, .24) * soft(abs(low + .30) - .06, .16) * .42 * step(back, .03);
               // Chin beard: full under the lip of the chin, thinning along the jaw up to the ear.
-              float top = -.58 - .10 * smoothstep(.2, 1.1, k) + 3.4 * max(0., back - .030) + 16. * max(0., back - .088);
-              float jaw = soft(low - top, .12 + 1.2 * max(0., back - .02)) * smoothstep(-1.55, -1.18, low - 3.6 * max(0., back - .02)) * mix(.97, .60, smoothstep(.010, .060, back)) * (1. - smoothstep(.100, .122, back));
+              float top = -.60 + .14 * smoothstep(.7, 2.4, k) + 3.4 * max(0., back - .030) + 16. * max(0., back - .088);
+              float jaw = soft(low - top, .12 + 1.2 * max(0., back - .02)) * smoothstep(-1.55, -1.18, low - 3.6 * max(0., back - .02)) * mix(.88, .58, smoothstep(.010, .060, back)) * (1. - smoothstep(.100, .122, back));
               float n = max(tache * mix(.70, 1., hairs(vec2(x, r.y), -.95 + .5 * smoothstep(.2, 1.2, k))), max(soul, jaw) * mix(.60, 1., hairs(vec2(x + back * .8, r.y), -1.25)));
               return n;
             }`)
           .replace('#include <color_fragment>', /* glsl */ `
             float ax = abs(vRest.x), on = outfitAt(vRest.y), uSleeve = sleeveOf(on), uHem = hemOf(on);
             bool face = vColor.b > .5;
-            if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .2 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
+            if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .125 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
             vec3 skin = mix(vec3(.305, .134, .066), vec3(.440, .200, .104), uYoung);
             float gloss = 0., dull = 0.;
             if (face) {
@@ -227,7 +227,9 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               dull = hairy;
               vec3 s = normalize(vRest - vec3(0., ${n3(f.scalp[1])}, ${n3(f.scalp[2])}));
               float el = degrees(asin(s.y)), az = degrees(atan(abs(s.x), s.z));
-              skin = mix(skin, vec3(.011, .008, .007), smoothstep(-3., 4., el - hairline(az)) * .97);
+              float scalp = smoothstep(-3., 4., el - hairline(az));
+              skin = mix(skin, vec3(.011, .008, .007), scalp * .97);
+              dull = max(dull, scalp);
             }
             skin *= mix(vec3(.46, .30, .26), vec3(1.), smoothstep(.0, .72, vColor.g));
             diffuseColor.rgb = skin;`)
@@ -384,7 +386,7 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
           .replace('#include <color_fragment>', /* glsl */ `
             vec4 st = texture2D(map, vMark);
             float cap = 1. - step(.5, vColor.r), along = vMark.y, open = smoothstep(.02, .60, vColor.g);
-            vec3 c = mix(vec3(.0075, .0046, .0034), vec3(.0370, .0190, .0112), clamp(.18 + .42 * smoothstep(.1, 1., along) + (st.r - .5) * .55, 0., 1.)) * vColor.b;
+            vec3 c = mix(vec3(.0075, .0046, .0034), vec3(.0320, .0172, .0108), clamp(.18 + .42 * smoothstep(.1, 1., along) + (st.r - .5) * .55, 0., 1.)) * vColor.b;
             c *= mix(vec3(1.), vec3(.50, .56, .64), min(1., uYoung * 1.6)) * mix(.20, 1.15, open);
             diffuseColor.rgb = mix(c, vec3(.0070, .0048, .0040), cap);
             // Far away the gaps between hairs are smaller than a pixel, so only the tips stay ragged.
