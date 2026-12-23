@@ -4,10 +4,12 @@ import { seeded } from './numbers'
 
 /**
  * What mane.json says about the three hair files: tufts.bin, the scattered locks of the small boy; crop.bin, the neat
- * side parting of his school years; and mane.bin, the long hair he has now, sculpted from his model sheet.
+ * side parting of his school years; and mane.bin, the long hair he has now, grown by hand from guide curves on his own
+ * skull (portfolio-assets/scripts/mane_grow.py).
  */
 export interface HairShape {
-  points: number; corners: number; strands: [number, number]
+  /** His long hair: the number of flat cards that make its locks, and of single hairs, each with the places along one. */
+  cards: [number, number]; strands: [number, number]
   crop: { points: number; corners: number; strands: [number, number] }
   /** Number of locks, and of rings along each. */
   tufts: [number, number]
@@ -72,11 +74,36 @@ function strands(points: number, line: Float32Array, normal: Float32Array, open:
   return ribbons(points, line, normal, half, mark, tone, grown)
 }
 
-/** The long hair he has now. */
+/**
+ * The long hair he has now. Its locks are narrow cards, on which the shader draws the hairs and lets them end one by one;
+ * `uv` holds a number of their own for each card, and the place across it, in one value.
+ */
 export function mane(buffer: ArrayBuffer, shape: HairShape): Grown {
-  const a = reader(buffer, 1.8), place = a.places(shape.points), index = new Uint16Array(a.take(shape.corners * 2)), normal = a.normals(shape.points), kind = a.bytes(shape.points * 4)
+  const a = reader(buffer, 1.8), [cards, rings] = shape.cards, m = cards * rings
+  const mid = a.places(m), side = a.slopes(m), up = a.slopes(m), bright = a.bytes(m), wide = a.bytes(cards), own = a.bytes(cards)
+  const place = new Float32Array(m * 6), facing = new Float32Array(m * 6), uv = new Float32Array(m * 4), along = new Float32Array(m * 4), tone = new Uint8Array(m * 6), index = new Uint32Array(cards * (rings - 1) * 6)
+  for (let i = 0, q = 0; i < m; i++) {
+    const k = i % rings, c = (i - k) / rings, t = k / (rings - 1), before = (k ? i - 1 : i) * 3, after = (k < rings - 1 ? i + 1 : i) * 3
+    const half = (wide[c] / 255) * 0.016 * (t < 0.3 ? 0.62 + 1.27 * t : 1 - 0.84 * ((t - 0.3) / 0.7) ** 1.7)
+    for (let e = 0; e < 2; e++) {
+      const v = i * 2 + e, s = e ? 1 : -1
+      for (let x = 0; x < 3; x++) {
+        place[v * 3 + x] = mid[i * 3 + x] + side[i * 3 + x] * half * s
+        // Rounded like a lock, so that light falls off towards its edges.
+        facing[v * 3 + x] = up[i * 3 + x] + side[i * 3 + x] * s * 0.55
+      }
+      uv[v * 2] = own[c] + (e ? 0.99 : 0.01)
+      uv[v * 2 + 1] = t
+      octa(mid[after] - mid[before], mid[after + 1] - mid[before + 1], mid[after + 2] - mid[before + 2], along, v * 2)
+      tone.set([255, bright[i], 170 + ((own[c] * 37) % 86)], v * 3)
+    }
+    if (k < rings - 1) { index.set([i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2], q); q += 6 }
+  }
   const [count, points] = shape.strands, n = count * points, line = a.places(n), out = a.slopes(n), open = a.bytes(n)
-  return { mass: { index, attributes: { position: [place, 3], normal: [normal, 4, true], kind: [kind, 4, true] } }, hairs: strands(points, line, out, open, a.bytes(count), 0.00036), points }
+  return {
+    mass: { index, attributes: { position: [place, 3], normal: [facing, 3], uv: [uv, 2], uv1: [along, 2], color: [tone, 3, true] } },
+    hairs: strands(points, line, out, open, a.bytes(count), 0.00032), points,
+  }
 }
 
 /** The school hair, at three ages. */

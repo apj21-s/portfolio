@@ -193,7 +193,7 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
   return {
     root, lamp, human,
     /** Makes one thing he will wear later: his school hair, and with `all` also what he wears now. False when nothing can be made now. */
-    prepare: (all: boolean) => person.hair.grow(all) || (all && (person.sew() || (!scarf && !!weave()))),
+    prepare: (all: boolean) => person.hair.grow(all) || (all && (person.sew() || person.grown() || (!scarf && !!weave()))),
     /** How tall he is compared with now. */
     size: (a: number) => person.size(a),
     /** Sets age, hair, clothes and which bicycle he is on: `training` wheels 0 to 1, `big` 0 first bicycle to 1 full size. */

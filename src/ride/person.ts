@@ -1,3 +1,4 @@
+import { createHead, SEAM } from './head'
 import { BufferAttribute, CanvasTexture, Color, DoubleSide, Line3, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createFeet } from './feet'
@@ -10,8 +11,8 @@ import { clamp, lerp, smooth } from './track'
 type V3 = [number, number, number]
 /** Landmarks of the grown face, in metres; brows and beard are drawn from these. */
 interface Face { tones: [V3, V3]; scalp: V3; eye: V3; r: number; lip: V3; top: number; half: number; chin: number; tip: V3; neck: number }
-interface Shape { iris: number; face: Face; scalps: [V3, V3, V3]; mouths: [number, number, number, number][]; balls: V3; eye: [V3, V3][]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
-export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture; faces: [Texture, Texture, Texture]; hair: HairParts; feet: ArrayBuffer; wear: { overshirt: ArrayBuffer | null; cord: Woven | null; check: Woven | null }; later: () => Promise<void> }
+interface Shape { iris: number; face: Face; scalps: [V3, V3, V3]; mouths: [number, number, number, number][]; balls: V3; eye: [V3, V3][]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]>; man: { eye: [number, number, number, number]; face: Face } }
+export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture; faces: [Texture, Texture, Texture]; hair: HairParts; feet: ArrayBuffer; wear: { overshirt: ArrayBuffer | null; cord: Woven | null; check: Woven | null; head: ArrayBuffer | null; man: Texture | null }; later: () => Promise<void> }
 
 /** One moment of a life. Ages run 0 (small boy), 1 (school), 2 (now). */
 export interface Life {
@@ -39,20 +40,26 @@ export async function loadPerson(base: string, whole = true): Promise<PersonPart
     picture('cloth'), picture('face_boy'), picture('face_now'), picture('face_school'),
     hairs('tufts'), locks, file('feet'),
   ])
-  for (const t of [boy, now, school]) {
+  const skin = (t: Texture) => {
     t.flipY = false
     t.colorSpace = SRGBColorSpace
     t.anisotropy = 8
   }
+  for (const t of [boy, now, school]) skin(t)
   cloth.flipY = false
   cloth.anisotropy = 4
   const hair: HairParts = { mane: null, crop: null, tufts, shape: hairShape }
-  const wear: PersonParts['wear'] = { overshirt: null, cord: null, check: null }
-  const later = async () => { [hair.crop, hair.mane, wear.overshirt, wear.cord, wear.check] = await Promise.all([hairs('crop'), hairs('mane'), file('overshirt'), aside('cord'), aside('check')]) }
+  const wear: PersonParts['wear'] = { overshirt: null, cord: null, check: null, head: null, man: null }
+  const later = async () => { 
+    [hair.crop, hair.mane, wear.overshirt, wear.cord, wear.check, wear.head, wear.man] = await Promise.all([hairs('crop'), hairs('mane'), file('overshirt'), aside('cord'), aside('check'), file('head'), picture('face_man')])
+    skin(wear.man)
+  }
   if (whole) await later()
   return { scene: g.scene, shape, cloth, faces: [boy, now, school], hair, feet, wear, later }
 }
 
+/** The age from which he has the head fitted to photographs of him. */
+const TURN = 1.6
 const weights = (a: number): V3 => (a < 1 ? [1 - a, a, 0] : [0, 2 - a, a - 1])
 const blend = (v: [V3, V3, V3], w: V3, out: Vector3) =>
   out.set(v[0][0] * w[0] + v[1][0] * w[1] + v[2][0] * w[2], v[0][1] * w[0] + v[1][1] * w[1] + v[2][1] * w[2], v[0][2] * w[0] + v[1][2] * w[1] + v[2][2] * w[2])
@@ -96,7 +103,7 @@ export function createPerson({ scene, shape, cloth, faces, hair, feet, wear }: P
   const j = shape.joints
   const u = {
     uFaceBoy: { value: faces[0] }, uFaceNow: { value: faces[1] }, uFaceSchool: { value: faces[2] }, uGrown: { value: 0 },
-    uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() },
+    uFaceMan: { value: null as Texture | null }, uScan: { value: 0 }, uReach: { value: 0 }, uHome: { value: new Vector3().fromArray(shape.scalps[2]) }, uBig: { value: 1 }, uEyeTo: { value: new Vector4() }, uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() },
     // Living face: eyelids and mouth corners move in the shader. uEye is one eye's centre and radius, uMouth the mouth's centre and half width.
     uEye: { value: new Vector4() }, uMouth: { value: new Vector4() }, uGaze: { value: new Vector2() }, uBlink: { value: 0 }, uSmile: { value: 0 }, uLift: { value: 0 }, uSmirk: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 },
     uTail: { value: 0 }, uStout: { value: 0 }, uTrained: { value: 0 }, uSchool: { value: 0 }, uTop: { value: new Color(TOP) }, uCloth: { value: cloth },
@@ -207,6 +214,8 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               transformed.yz += vec2(d.y * ca + d.z * sa, d.z * ca - d.y * sa) - d.yz;`
   const head = 'varying vec3 vRest; varying vec2 vMark; varying vec2 vPart;'
 
+  /** Skin, drawn with the measures of one head: the one that grows with him, or the one he has now. */
+  let flesh: (f: Face) => MeshStandardMaterial['onBeforeCompile']
   for (const m of meshes) {
     const s = (m.material = (m.material as MeshStandardMaterial).clone())
     m.frustumCulled = false
@@ -220,11 +229,11 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
       s.roughness = 0.56
       s.side = DoubleSide
       s.defines = { ...s.defines, PART: '' }
-      s.onBeforeCompile = (p) => {
+      flesh = (f) => (p) => {
         Object.assign(p.uniforms, u)
         rest(p)
         p.vertexShader = p.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec4 uEye, uMouth; uniform float uBlink, uSmile, uLift, uSmirk; varying vec3 vFacing; uniform vec3 uScalp;' + LEG + BUILD)
+          .replace('#include <common>', '#include <common>\nuniform vec4 uEye, uMouth; uniform float uBlink, uSmile, uLift, uSmirk, uReach, uBig; uniform vec3 uHome; varying vec3 vFacing; uniform vec3 uScalp;\n#ifdef SCAN\nattribute vec3 blink, smile, raise;\n#endif\n' + LEG + BUILD)
           .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nvec3 own = normalize(objectNormal);')
           .replace('#include <skinning_vertex>', `if (color.b > .5) {
               // The painting already holds the small forms, so the light only needs the big one.
@@ -234,6 +243,11 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
             vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(own, 0.)).xyz);`)
           .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvFacing = objectNormal;')
           .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
+            #ifdef SCAN
+              vMark = uv * 2.;
+              transformed += (blink * uBlink + smile * (uSmile + .10) + raise * (uLift + .10)) * uReach; // at rest his face is soft, never stern
+              transformed = (build(transformed) - uHome) * uBig + uScalp;
+            #else
             if (color.b > .5) {
               ${EXPRESS}
               transformed = build(transformed);
@@ -244,10 +258,12 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
                 float jowl = exp(-pow((m.y + 1.6 * w) / (1.2 * w), 2.)) * smoothstep(-.170, -.070, m.z);
                 transformed += uStout * w * vec3(side * (.30 * cheek + .26 * jowl * smoothstep(.2 * w, 1.5 * w, ax)), -.14 * jowl, .10 * cheek);
               }
-            }`)
+            }
+            #endif`)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
-            ${head} ${CUT} uniform float uBeard, uYoung, uGrown; uniform sampler2D uFaceBoy, uFaceNow, uFaceSchool; varying vec3 vFacing;
+            ${head} ${CUT} uniform float uBeard, uYoung, uGrown; uniform sampler2D uFaceBoy, uFaceNow, uFaceSchool, uFaceMan; uniform float uScan; varying vec3 vFacing;
+            ${SEAM}
             float soft(float d, float w) { return 1. - smoothstep(-w, w, d); }
             float hash2(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
             float value(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1., 0.)), f.x), mix(hash2(i + vec2(0., 1.)), hash2(i + vec2(1., 1.)), f.x), f.y); }
@@ -261,13 +277,18 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               return a < 25. ? mix(37., 36., a / 25.) : a < 46. ? mix(36., 31., (a - 25.) / 21.) : a < 58. ? mix(31., 14., (a - 46.) / 12.) : a < 72. ? mix(14., -14., (a - 58.) / 14.)
                 : a < 84. ? -14. : a < 94. ? mix(-14., 14., (a - 84.) / 10.) : a < 112. ? mix(14., -4., (a - 94.) / 18.) : a < 140. ? mix(-4., -26., (a - 112.) / 28.) : mix(-26., -36., (a - 140.) / 40.);
             }
+            /** The painted chin ends a little above the modelled one: below the lip the picture is stretched to reach it. */
+            vec2 chin(vec2 q) { float d = max(0., q.y - .715); return vec2(q.x, q.y - .20 * d * smoothstep(0., .07, d)); }
+            /** Lowest hair on the grown head: its height by degrees round from the middle of the face. */
+            float roots(float a) {
+              return a < 30. ? mix(1.655, 1.647, a / 30.) : a < 45. ? mix(1.647, 1.636, (a - 30.) / 15.) : a < 60. ? mix(1.636, 1.598, (a - 45.) / 15.) : a < 75. ? mix(1.598, 1.560, (a - 60.) / 15.)
+                : a < 90. ? mix(1.560, 1.601, (a - 75.) / 15.) : a < 110. ? mix(1.601, 1.563, (a - 90.) / 20.) : a < 140. ? mix(1.563, 1.536, (a - 110.) / 30.) : mix(1.536, 1.515, (a - 140.) / 40.);
+            }
             /** Tilts the surface by the slope of a height, as fine relief does. */
             vec3 relief(vec3 n, vec3 at, float h) {
               vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
               return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
             }
-            /** The painted chin ends a little above the modelled one: below the lip the picture is stretched to reach it. */
-            vec2 chin(vec2 q) { float d = max(0., q.y - .715); return vec2(q.x, q.y - .20 * d * smoothstep(0., .07, d)); }
             /** Beard along the jaw and up to the ear, where the picture of his face does not reach. */
             float beard(vec3 r) {
               float x = abs(r.x), D = ${n3(f.lip[1] - f.chin)}, low = (r.y - ${n3(f.lip[1])}) / D, back = (${n3(f.lip[2])} - r.z) / 1.14;
@@ -277,9 +298,14 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
           .replace('#include <color_fragment>', /* glsl */ `
             float ax = abs(vRest.x), on = outfitAt(vRest.y), over = shirtAt(vRest), uSleeve = over > 2.5 ? ${inside.toFixed(4)} : sleeveOf(over), uHem = hemOf(on);
             bool face = vColor.b > .5;
+            #ifdef SCAN
+              if (vRest.y < seam(vRest) - .0015) discard;
+            #else
+              if (uScan > .5 && face && vRest.y > seam(vRest) + .0015) discard; // the grown head stands here
+            #endif
             if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .125 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
             vec3 skin = mix(vec3(${f.tones[1].map((v) => (v ** 2.2).toFixed(4)).join(', ')}), vec3(${f.tones[0].map((v) => (v ** 2.2).toFixed(4)).join(', ')}), clamp(uYoung * 1.6, 0., 1.));
-            if (!face) skin *= vec3(.62, .58, .56);
+            if (!face) skin *= mix(vec3(.62, .58, .56), vec3(.80, .87, .84), uBeard);
             float gloss = 0., dull = 0., painted = 0., oily = 0., thin = 0., under = 0.;
             if (face) {
               float hairy = beard(vRest) * uBeard * .10;
@@ -287,14 +313,20 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               // His own face, lifted from his avatar pictures: the boy, the schoolboy, the man. Never two eye shapes at once.
               vec4 a = texture2D(uFaceBoy, vPart), b = mix(texture2D(uFaceSchool, vMark), texture2D(uFaceNow, chin(vMark)), uBeard), pic = mix(a, b, uGrown);
               painted = pic.a * smoothstep(.12, .50, vFacing.z) * step(.0, vRest.z);
+              #ifdef SCAN
+                pic = texture2D(uFaceMan, vMark); painted = pic.a * smoothstep(.62, .98, vColor.b) * (1. - vColor.a);
+              #endif
               skin = mix(skin, pic.rgb, painted);
               // The picture is already lit once; the scene must not brighten it a second time.
-              skin = pow(skin, vec3(1.06)) * .74;
+              skin = pow(skin, vec3(1.06)) * mix(vec3(.74), vec3(.96, 1.12, 1.13), uBeard);
               hairy = max(hairy * (1. - painted), painted * smoothstep(.075, .02, dot(pic.rgb, vec3(.33))));
               // Blood nearer the surface at the nose, cheeks and ears; a little unevenness everywhere.
               vec2 fq = vRest.xy / ${n3(f.eye[0])}; float mid = ${n3(f.tip[1] / f.eye[0])}, ear = smoothstep(2.05, 2.35, abs(fq.x));
+              #ifdef SCAN
+                ear = vColor.a * .55;
+              #endif
               float flush = max(max(exp(-dot(vec2(fq.x, (fq.y - mid) * 1.1), vec2(fq.x, (fq.y - mid) * 1.1)) * 4.), .8 * exp(-pow((abs(fq.x) - 1.15) * 1.9, 2.) - pow((fq.y - mid - .10) * 2.1, 2.))), ear);
-              skin *= mix(vec3(1.), vec3(1.10, .93, .90), flush * .75) * (1. + .10 * (value(vRest.xy * 210. + vRest.z * 90.) - .5) + .07 * (value(vRest.xy * 900.) - .5));
+              skin *= mix(vec3(1.), vec3(1.10, .93, .90), flush * mix(.75, .40, uBeard)) * (1. + .10 * (value(vRest.xy * 210. + vRest.z * 90.) - .5) + .07 * (value(vRest.xy * 900.) - .5));
               // Bone under the cheek and along the jaw.
               float cheek = exp(-pow((abs(fq.x) - 1.42) * 2.4, 2.) - pow((fq.y - mid + .50 - (abs(fq.x) - 1.42) * .9) * 2.5, 2.)); skin *= 1. - .20 * cheek * (1. - .6 * uYoung);
               skin *= 1. + .13 * exp(-pow((abs(fq.x) - 1.38) * 2.6, 2.) - pow((fq.y - mid - .34) * 3.6, 2.));
@@ -305,6 +337,12 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               vec3 s = normalize(vRest - vec3(0., ${n3(f.scalp[1])}, ${n3(f.scalp[2])}));
               float el = degrees(asin(s.y)), az = degrees(atan(abs(s.x), s.z));
               float scalp = smoothstep(-2.5, 6.5, el - hairline(az) + 5. * (hairs(vec2(az * .0019, vRest.y), -1.45) - .5) - 3. * smoothstep(66., 74., az) * (1. - smoothstep(84., 92., az)));
+              #ifdef SCAN
+                vec2 at = vec2(az * .0019, vRest.y); float up = vRest.y - roots(az);
+                // Skin shows between the first hairs, and less and less further back.
+                scalp = max(smoothstep(.000, .026, up), .85 * smoothstep(-.007, .010, up) * smoothstep(.35, .75, value(at * vec2(2600., 260.)) * .6 + value(at * vec2(1300., 420.) + 5.) * .4)) * (1. - ear);
+                skin *= mix(.06, 1., smoothstep(.0, .22, vColor.g)); // inside the mouth and behind the lids
+              #endif
               skin = mix(skin, vec3(.011, .008, .007), scalp * .97);
               dull = max(dull, scalp);
             }
@@ -326,19 +364,24 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               if (near > 0.) normal = relief(normal, -vViewPosition, near * .00010 * (value(vRest.xy * 1500. + vRest.z * 700.) * .6 + value(vRest.yx * 2900.) * .4));
             }`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, .47, oily), .30, gloss), .95, dull) + (vColor.b > .5 ? .16 * (value(vRest.xy * 2300.) - .5) : 0.);')
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            #ifdef SCAN
+              { float seen = smoothstep(.12, .62, vColor.g) * (1. - .8 * dull); reflectedLight.directSpecular *= .75 * seen; reflectedLight.indirectSpecular *= seen; }
+            #endif`)
           .replace('#include <opaque_fragment>', /* glsl */ `
-            { vec3 V = normalize(vViewPosition); float rim = 1. - abs(dot(normal, V)), airy = smoothstep(.1, .8, vColor.g);
+            { vec3 V = normalize(vViewPosition); float rim = 1. - abs(dot(normal, V)), airy = smoothstep(.1, .8, vColor.g) * (1. - .9 * uBeard * step(.5, vColor.b) * smoothstep(.35, .9, vColor.r));
               outgoingLight += diffuseColor.rgb * (vec3(.50, .34, .28) * (1. - under) * pow(rim, 2.2) + vec3(.05, .024, .014)) * airy;
               // Light goes a little way into skin and comes out redder: past the edge of shade, and right through an ear.
               #if NUM_DIR_LIGHTS > 0
               for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
                 vec3 L = directionalLights[i].direction; float d = dot(normal, L), edge = smoothstep(-.50, .02, d) * (1. - smoothstep(.02, .55, d));
-                outgoingLight += diffuseColor.rgb * directionalLights[i].color * (vec3(.066, .019, .008) * edge * airy * (1. - dull) + vec3(.17, .036, .014) * thin * (.25 + pow(max(0., dot(V, -L)), 2.)));
+                outgoingLight += diffuseColor.rgb * directionalLights[i].color * (vec3(.066, .019, .008) * edge * airy * (1. - dull) + vec3(.17, .036, .014) * mix(1., .45, uBeard) * thin * (.25 + pow(max(0., dot(V, -L)), 2.)));
               }
               #endif
             }
             #include <opaque_fragment>`)
       }
+      s.onBeforeCompile = flesh(f)
     } else if (m.name === 'suit') {
       s.roughness = 0.88
       s.side = DoubleSide
@@ -528,17 +571,19 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
       // Eyes: wet, shaded by the lid above, with one small window of light.
       s.roughness = 0.07
       s.onBeforeCompile = (p) => {
+        Object.assign(p.uniforms, u)
         rest(p)
         // Each ball turns in its socket, so he can meet your eyes.
         p.vertexShader = p.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec4 uEye; uniform vec2 uGaze;')
+          .replace('#include <common>', '#include <common>\nuniform vec4 uEye, uEyeTo; uniform vec2 uGaze; uniform float uScan;')
           .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
-            { vec3 o = vec3(sign(transformed.x) * uEye.x, uEye.yz), d = transformed - o; float a = uGaze.x, b = uGaze.y;
+            { vec3 o = vec3(sign(transformed.x) * uEye.x, uEye.yz), d = transformed - o; float a = uGaze.x * uScan, b = uGaze.y * uScan;
               d.yz = vec2(d.y * cos(b) - d.z * sin(b), d.z * cos(b) + d.y * sin(b));
               d.xz = vec2(d.x * cos(a) + d.z * sin(a), d.z * cos(a) - d.x * sin(a));
-              transformed = o + d; }`)
+              transformed = o + d;
+              if (uScan > .5) transformed = vec3(sign(o.x) * uEyeTo.x, uEyeTo.yz) + d * uEyeTo.w / uEye.w; }`)
         p.fragmentShader = p.fragmentShader
-          .replace('#include <common>', `#include <common>\n${head}`)
+          .replace('#include <common>', `#include <common>\n${head} uniform float uScan;`)
           .replace('#include <color_fragment>', /* glsl */ `
             #include <color_fragment>
             diffuseColor.rgb *= vec3(.80, .74, .68);
@@ -547,10 +592,11 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
             { // Iris: dark rim, fine spokes, warmer where light pools at the bottom.
               float iris = length(e.xy), edge = fwidth(iris) + .008, a = atan(e.y, e.x), R0 = ${IRIS}, k = iris / R0;
               float spokes = .5 + .28 * sin(a * 23. + sin(a * 5.) * 2.) + .22 * sin(a * 41. + 1.7);
-              vec3 brown = mix(vec3(.040, .014, .006), vec3(.180, .066, .022), smoothstep(.95, .45, k) * (.55 + .45 * spokes)) * mix(.55, 1.45, smoothstep(.20, -.32, e.y / R0 * .4));
+              vec3 brown = mix(mix(vec3(.040, .014, .006), vec3(.022, .009, .004), uScan), mix(vec3(.180, .066, .022), vec3(.082, .032, .013), uScan), smoothstep(.95, .45, k) * (.55 + .45 * spokes)) * mix(.55, 1.45, smoothstep(.20, -.32, e.y / R0 * .4));
               brown *= 1. - .82 * smoothstep(.78, 1., k); brown = mix(vec3(.0035), brown, smoothstep(.40 - edge, .40 + edge + .03, k));
-              vec3 white = vec3(.60, .545, .50) * mix(vec3(1.), vec3(.86, .60, .54), smoothstep(.55, .95, abs(e.x))) * mix(1., .34, smoothstep(.10, .58, e.y)) * mix(1., .70, smoothstep(.55, .98, abs(e.x)));
+              vec3 white = mix(vec3(.60, .545, .50), vec3(.47, .41, .36), uScan) * mix(vec3(1.), vec3(.86, .60, .54), smoothstep(.55, .95, abs(e.x))) * mix(1., .34, smoothstep(.10, .58, e.y)) * mix(1., .70, smoothstep(.55, .98, abs(e.x)));
               diffuseColor.rgb = mix(brown * mix(1., .45, smoothstep(.10, .50, e.y)), white, smoothstep(R0 - edge, R0 + edge + .012, iris)); }`)
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= mix(1., .20, uScan); reflectedLight.indirectSpecular *= mix(1., .10, uScan);')
           .replace('#include <opaque_fragment>', `{ vec2 w = abs(e.xy - vec2(.115, .125)) - vec2(.038, .046); float pane = 1. - smoothstep(.010, .030, length(max(w, 0.))); outgoingLight += vec3(1., .97, .92) * (pane * 1.15 + (1. - smoothstep(.02, .045, length(e.xy + vec2(.13, .15)))) * .32) + vec3(.10, .085, .07) * smoothstep(.30, .36, length(e.xy)) * 0.; }\n#include <opaque_fragment>`)
       }
     }
@@ -568,6 +614,21 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
     return true
   }
 
+  /** Put on his neck when he is first about to be grown. */
+  let man: ReturnType<typeof createHead> | null = null
+  const grown = () => {
+    if (man || !wear.head || !wear.man) return false
+    const body = meshes.find((m) => m.name === 'body')!, from = body.material as MeshStandardMaterial, s = from.clone()
+    s.defines = { ...s.defines, SCAN: '' }
+    s.onBeforeCompile = flesh(shape.man.face)
+    u.uFaceMan.value = wear.man
+    man = createHead(wear.head, body, s)
+    u.uReach.value = man.reach
+    man.mesh.visible = false
+    body.parent!.add(man.mesh)
+    return true
+  }
+
   const M = new Matrix4()
   const spine = meshes[0].skeleton.bones.findIndex((b) => b.name === 'spine_03')
   const one = new Vector3(1, 1, 1)
@@ -582,7 +643,7 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
     /** `dress` finishes every head of hair that is grown later; `grow` makes the next one and says whether it did. */
     hair: locks,
     /** Makes the overshirt, if its data has come and it is not made yet; `onSew` says what to do with it then. */
-    sew, onSew(f: (o: Object3D) => void) { dress = f },
+    sew, grown, onSew(f: (o: Object3D) => void) { dress = f },
     size: (age: number) => { const w = weights(clamp(age, 0, 2)); return shape.size[0] * w[0] + shape.size[1] * w[1] + shape.size[2] * w[2] },
     /** Joint positions at an age, in the model's own space. */
     joint: (name: string, age: number, out: Vector3) => blend(j[name], weights(clamp(age, 0, 2)), out),
@@ -618,6 +679,14 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
       u.uWipe.value = o % 1
       u.uSchool.value = w[0] + w[1]
       if (o > 2 && !shirt) sew()
+      // The head he has now takes over in the leap, with his long hair, while the camera is still behind him. Until he is grown it keeps to the size of the body.
+      const now = life.age > TURN
+      if (now && !man) grown()
+      if (man) man.mesh.visible = now
+      u.uScan.value = now && man ? 1 : 0
+      const big = locks.size(w), [x, y, z, r] = shape.man.eye, home = u.uHome.value
+      u.uBig.value = big
+      u.uEyeTo.value.set((x - home.x) * big, (y - home.y) * big + u.uScalp.value.y, (z - home.z) * big + u.uScalp.value.z, r * big)
       if (shirt) shirt.visible = o > 2
       // Flip-flops take the place of shoes at the moment the new trousers have come down to the ankle.
       shoes.visible = o < 2.94
