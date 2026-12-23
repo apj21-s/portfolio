@@ -14,10 +14,6 @@ const quality = { road: [50, 72], pocket: [46, 68], cloth: [50, 72], 'cloth-tall
 mkdirSync(out, { recursive: true })
 
 async function save(name, png) {
-  if (name === 'card') {
-    const { size } = await sharp(png).flatten().jpeg({ quality: 86, mozjpeg: true }).toFile(`${out}share-home.jpg`)
-    return console.log('share-home'.padEnd(14), `${Math.round(size / 1024)}K`)
-  }
   const [a, w] = quality[name] ?? [52, 74]
   const sizes = []
   for (const [ext, run] of [['avif', (s) => s.avif({ quality: a, effort: 6 })], ['webp', (s) => s.webp({ quality: w, effort: 6 })]]) {
