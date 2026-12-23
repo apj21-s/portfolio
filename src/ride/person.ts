@@ -245,7 +245,7 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
           .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
             #ifdef SCAN
               vMark = uv * 2.;
-              transformed += (blink * uBlink + smile * (uSmile + .10) + raise * (uLift + .10)) * uReach; // at rest his face is soft, never stern
+              transformed += (blink * mix(-.10, 1., uBlink) + smile * (uSmile + .10) + raise * (uLift + .10)) * uReach; // at rest his face is soft, never stern
               transformed = (build(transformed) - uHome) * uBig + uScalp;
             #else
             if (color.b > .5) {
@@ -338,9 +338,9 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               float el = degrees(asin(s.y)), az = degrees(atan(abs(s.x), s.z));
               float scalp = smoothstep(-2.5, 6.5, el - hairline(az) + 5. * (hairs(vec2(az * .0019, vRest.y), -1.45) - .5) - 3. * smoothstep(66., 74., az) * (1. - smoothstep(84., 92., az)));
               #ifdef SCAN
-                vec2 at = vec2(az * .0019, vRest.y); float up = vRest.y - roots(az);
+                vec2 at = vec2(az * .0019, vRest.y); float up = vRest.y - roots(az) + (value(vec2(az * .42, 3.)) - .5) * .009 + (value(vec2(az * 1.7, 9.)) - .5) * .005;
                 // Skin shows between the first hairs, and less and less further back.
-                scalp = max(smoothstep(.000, .026, up), .85 * smoothstep(-.007, .010, up) * smoothstep(.35, .75, value(at * vec2(2600., 260.)) * .6 + value(at * vec2(1300., 420.) + 5.) * .4)) * (1. - ear);
+                scalp = smoothstep(-.005, .026, up) * mix(.80 + .20 * value(at * vec2(900., 700.)), 1., smoothstep(.01, .03, up)) * (1. - ear);
                 skin *= mix(.06, 1., smoothstep(.0, .22, vColor.g)); // inside the mouth and behind the lids
               #endif
               skin = mix(skin, vec3(.011, .008, .007), scalp * .97);
