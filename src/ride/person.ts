@@ -305,7 +305,7 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
             #endif
             if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .125 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
             vec3 skin = mix(vec3(${f.tones[1].map((v) => (v ** 2.2).toFixed(4)).join(', ')}), vec3(${f.tones[0].map((v) => (v ** 2.2).toFixed(4)).join(', ')}), clamp(uYoung * 1.6, 0., 1.));
-            if (!face) skin *= mix(vec3(.62, .58, .56), vec3(0.487, 0.470, 0.353), uBeard);
+            if (!face) skin *= mix(vec3(.62, .58, .56), vec3(0.683, 0.680, 0.505), uBeard);
             float gloss = 0., dull = 0., painted = 0., oily = 0., thin = 0., under = 0.;
             if (face) {
               float hairy = beard(vRest) * uBeard * .10;
@@ -318,7 +318,7 @@ vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained
               #endif
               skin = mix(skin, pic.rgb, painted);
               // The picture is already lit once; the scene must not brighten it a second time.
-              skin = pow(skin, vec3(1.06)) * mix(vec3(.74), vec3(0.585, 0.605, 0.475), uBeard);
+              skin = pow(skin, vec3(1.06)) * mix(vec3(.74), vec3(0.820, 0.875, 0.680), uBeard);
               #ifdef SCAN
                 skin *= mix(vec3(.92, .72, .62), vec3(1.), smoothstep(.015, .07, dot(pic.rgb, vec3(.33)))); // painted hair stays warm and dark
               #endif
