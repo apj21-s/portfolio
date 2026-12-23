@@ -353,6 +353,8 @@ export async function createRide(canvas: HTMLCanvasElement): Promise<Ride> {
       const now = fresh(scene, false)
       let waiting = true
       const all = renderer.compileAsync(batch(now), camera, scene).finally(() => { waiting = false })
+      // Plants come first: they stand all over the planet, and it is seen whole soon after the start.
+      made.push(...fresh(planet, true))
       // While the driver works on the first picture, the scenes that follow are modelled.
       for (let next = landmarks.prepare(p); waiting && next; next = landmarks.prepare(p)) {
         made.push(...fresh(next, true))

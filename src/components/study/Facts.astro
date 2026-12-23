@@ -1,5 +1,5 @@
 ---
-import type { Project } from '../../data/projects'
+import { away, type Project } from '../../data/projects'
 /** `button`: the page has its own button for the live link. */
 interface Props { project: Project; button?: boolean }
 const { project, button = false } = Astro.props
@@ -8,6 +8,6 @@ const { project, button = false } = Astro.props
   <div><dt>When</dt><dd>{project.when}</dd></div>
   <div><dt>Role</dt><dd>{project.role}</dd></div>
   <div><dt>Built with</dt><dd>{project.stack}</dd></div>
-  {!button && <div><dt>Live</dt><dd>{project.live.map(([t, u]) => <a href={u}>{t}</a>)}</dd></div>}
-  {project.links.length > 0 && <div><dt>Links</dt><dd>{project.links.map(([t, u]) => <a href={u}>{t}</a>)}</dd></div>}
+  {!button && <div><dt>Live</dt><dd>{project.live.map(([t, u]) => <a href={u} {...away(u)}>{t}</a>)}</dd></div>}
+  {project.links.length > 0 && <div><dt>Links</dt><dd>{project.links.map(([t, u]) => <a href={u} {...away(u)}>{t}</a>)}</dd></div>}
 </dl>

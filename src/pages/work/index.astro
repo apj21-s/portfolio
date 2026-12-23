@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro'
 import Picture from '../../components/Picture.astro'
-import { projects } from '../../data/projects'
+import { projects, away } from '../../data/projects'
 import { ROAD, along, stops } from '../../data/road'
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const main = along.map((slug) => ({ ...projects.find((p) => p.slug === slug)!, ...stops[slug] }))
@@ -22,10 +22,10 @@ const from = main[0].x - 16.25 / scale
         <li data-x={p.x} style={`--x:${p.x}`}>
           <div class="window" aria-hidden="true"></div>
           <h2>{p.study ? <a href={`${base}work/${p.slug}/`}>{p.name}</a> : p.name}</h2>
-          <p class="live">{p.live.map(([t, u]) => <a href={u}>{t}</a>)}</p>
+          <p class="live">{p.live.map(([t, u]) => <a href={u} {...away(u)}>{t}</a>)}</p>
           <p class="meta">{p.role}. {p.when}</p>
           <p>{p.line}</p>
-          {(p.study || p.links.length > 0) && <p class="links">{p.study && <a href={`${base}work/${p.slug}/`} aria-label={`${p.name}: case study`}>Case study</a>}{p.links.map(([t, u]) => <a href={u} aria-label={`${p.name}: ${t}`}>{t}</a>)}</p>}
+          {(p.study || p.links.length > 0) && <p class="links">{p.study && <a href={`${base}work/${p.slug}/`} aria-label={`${p.name}: case study`}>Case study</a>}{p.links.map(([t, u]) => <a href={u} {...away(u)} aria-label={`${p.name}: ${t}`}>{t}</a>)}</p>}
         </li>
       ))}
     </ol>
@@ -35,7 +35,7 @@ const from = main[0].x - 16.25 / scale
         {others.map((p) => (
           <li>
             <h3>{p.name}</h3>
-            <div><p>{p.line}</p>{p.links.length > 0 && <p class="links">{p.links.map(([t, u]) => <a href={u}>{t}</a>)}</p>}</div>
+            <div><p>{p.line}</p>{p.links.length > 0 && <p class="links">{p.links.map(([t, u]) => <a href={u} {...away(u)}>{t}</a>)}</p>}</div>
             <p class="meta">{p.role}<br />{p.when}</p>
           </li>
         ))}

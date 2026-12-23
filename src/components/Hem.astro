@@ -1,7 +1,7 @@
 ---
 // The woven border of the home page, worn along the top of every other page. Same cloth, same threads.
 import { motifs, weave } from '../data/motifs'
-import { email } from '../data/projects'
+import { email, away } from '../data/projects'
 interface Props { motif?: keyof typeof motifs }
 const { motif = 'cycle' } = Astro.props
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
@@ -14,7 +14,7 @@ const links: [string, string][] = [['Work', `${base}work/`], ['About', `${base}a
     <span>Arkaprava Jana</span>
   </a>
   <nav aria-label="Main">
-    {links.map(([t, u]) => <a href={u} aria-current={here === u ? 'page' : here.startsWith(u) ? 'true' : undefined}>{t}</a>)}
+    {links.map(([t, u]) => <a href={u} {...away(u)} aria-current={here === u ? 'page' : here.startsWith(u) ? 'true' : undefined}>{t}</a>)}
   </nav>
 </header>
 

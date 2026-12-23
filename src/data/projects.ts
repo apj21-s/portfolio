@@ -125,4 +125,6 @@ export const projects: Project[] = [
   },
 ]
 export const studies = projects.filter((p) => p.study)
+/** A link that leaves the site, or opens the resume, gets a tab of its own. A download needs none. */
+export const away = (url: string) => (/^https?:|\.pdf$/.test(url) && !url.endsWith('.apk') ? { target: '_blank', rel: 'noopener' } : {})
 export const email = 'arkaprava.jana@research.iiit.ac.in'

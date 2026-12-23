@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro'
 import RideNav from '../components/RideNav.astro'
-import { email } from '../data/projects'
+import { email, away } from '../data/projects'
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 // The film, scene by scene. Each line is shown while the ride is between `from` and `to`; `still` is the picture when motion is off.
 type Line = { from: number; to: number; text: string; big?: boolean; note?: string; slim?: boolean }
@@ -72,7 +72,7 @@ const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base 
               <div class="line" data-from={l.from} data-to={l.to}>
                 <p class:list={{ big: l.big, slim: l.slim }}>{l.text}</p>
                 {l.note && <p class="note">{l.note}</p>}
-                {s.href && i === s.lines.length - 1 && <a href={link(s.href)}>{s.label}</a>}
+                {s.href && i === s.lines.length - 1 && <a href={link(s.href)} {...away(s.href)}>{s.label}</a>}
               </div>
             ))}
           </section>
