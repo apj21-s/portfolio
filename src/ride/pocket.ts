@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, ShaderMaterial, Shape, ShapeGeometry, TorusGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, ShaderMaterial, TorusGeometry, Vector3 } from 'three'
 import { Kit, paint } from './kit'
 import { POCKET, R1, frame, lerp, smooth } from './track'
 import { light } from './terrain'
@@ -10,7 +10,7 @@ const size = (u: number) => {
   return { w: 2.35 + mouth * 0.75, h: 2.95 + mouth * 0.75 }
 }
 
-/** The inside of a jeans pocket. Counting steps was hardest there, so that is where the lamp comes on. */
+/** The inside of a jeans pocket, lit by the bicycle lamp. Its walls are empty for now: the next story goes here. */
 export function createPocket(planet: Group) {
   const group = new Group()
   const A = 110
@@ -123,82 +123,19 @@ export function createPocket(planet: Group) {
       c.lineWidth = 5
       c.setLineDash([15, 10])
       c.strokeRect(20, 20, 472, 248)
-      c.fillStyle = '#5c3617'
-      c.textAlign = 'center'
-      c.font = '700 118px "Anek Latin Variable", sans-serif'
-      c.fillText('Stride', 256, 184)
     }) })
   )
   place(patch, -0.004, 0, size(0).h - 0.2)
   patch.rotateX(0.1)
 
-  // Stitched figures on the wall: the error before, then after.
-  const figure = (text: string, note: string) => new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, map: paint(1024, 512, (c) => {
-    c.textAlign = 'center'
-    c.lineJoin = 'round'
-    c.font = '800 300px "Anek Latin Variable", sans-serif'
-    c.setLineDash([24, 11])
-    c.lineWidth = 11
-    c.strokeStyle = '#e39a3d'
-    c.strokeText(text, 512, 290)
-    c.setLineDash([])
-    c.fillStyle = '#e8dcc1'
-    c.font = '600 74px "Anek Latin Variable", sans-serif'
-    c.fillText(note, 512, 430)
-  }) })
-  const signs = [
-    { m: figure('45.6%', 'average error, before'), u: 0.25, side: -1 },
-    { m: figure('5.5%', 'average error, after'), u: 0.58, side: -1 },
-  ].map(({ m, u, side }) => {
-    const mesh = new Mesh(new PlaneGeometry(2.1, 1.05), m)
-    place(mesh, u, side * 1.42, 1.72, -side * 0.62)
-    return { m, u }
-  })
-
-  // Footprints: scattered while the count is wrong, a clean left-right line once it is right.
-  const sole = new Shape()
-  sole.moveTo(0, -0.17)
-  sole.bezierCurveTo(0.075, -0.17, 0.06, -0.04, 0.052, 0)
-  sole.bezierCurveTo(0.1, 0.1, 0.07, 0.19, 0, 0.19)
-  sole.bezierCurveTo(-0.07, 0.19, -0.075, 0.09, -0.045, 0)
-  sole.bezierCurveTo(-0.055, -0.05, -0.07, -0.17, 0, -0.17)
-  const COUNT = 46
-  const prints = new InstancedMesh(new ShapeGeometry(sole, 5).rotateX(-Math.PI / 2), new MeshBasicMaterial({ transparent: true, depthWrite: false }), COUNT)
-  prints.frustumCulled = false
-  const o = new Object3D()
-  const where: number[] = []
-  for (let i = 0; i < COUNT; i++) {
-    const u = 0.05 + (i / COUNT) * 0.9
-    const mess = 1 - smooth(0.36, 0.5, u)
-    const j = Math.sin(i * 91.7) * mess
-    const f = frame(lerp(POCKET.from, POCKET.to, u + 0.012 * Math.sin(i * 37) * mess))
-    o.position.copy(f.up).multiplyScalar(R1 + 0.05).addScaledVector(f.right, 0.62 + (i % 2 ? 0.13 : -0.13) + j * 0.55)
-    o.quaternion.copy(f.quaternion)
-    o.rotateY(j * 2.4)
-    o.updateMatrix()
-    prints.setMatrixAt(i, o.matrix)
-    prints.setColorAt(i, new Color(0xffffff))
-    where.push(u)
-  }
-  group.add(prints)
   planet.add(group)
-  const c = new Color()
   return {
     lamp,
-    update(p: number, R: number, t: number) {
+    update(p: number, R: number) {
       group.visible = p > 0.862 && p < 0.985
       if (!group.visible) return
       const rise = smooth(0.862, 0.888, p)
       group.scale.setScalar((R / R1) * lerp(0.78, 1, rise))
-      const u = (t - POCKET.from) / (POCKET.to - POCKET.from)
-      const near = (x: number) => Math.exp(-(((x - u - 0.1) / 0.2) ** 2))
-      for (const s of signs) {
-        s.m.opacity = Math.min(1, near(s.u) * 1.2) * lamp.power.value
-        s.m.visible = s.m.opacity > 0.01
-      }
-      where.forEach((x, i) => prints.setColorAt(i, c.setHex(x > 0.46 ? 0xffd99a : 0x9fb0cc).multiplyScalar(0.08 + near(x) * 0.8)))
-      prints.instanceColor!.needsUpdate = true
-      prints.visible = lamp.power.value > 0.05
     },
   }
 }

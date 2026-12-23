@@ -1,0 +1,176 @@
+---
+// Stride: starts in the dark of the pocket, where the counting went wrong, and rides out of it.
+import Picture from '../Picture.astro'
+import Facts from './Facts.astro'
+import { sections } from './parts'
+import type { Project } from '../../data/projects'
+interface Props { project: Project }
+const { project } = Astro.props
+const get = sections(project)
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const test = get('Evaluation'), table = test.table!
+const pocket = table.head.indexOf('Pocket')
+/** What a phone feels: a bump for each step, and in a pocket the slow swing of the leg as well. Drawn from this formula, not recorded. */
+const trace = (swing: number) => {
+  let d = ''
+  for (let x = 0; x <= 1000; x += 5) {
+    const t = x / 125
+    const step = Math.exp(-(((t % 1) - 0.32) ** 2) / 0.012) * 34 - Math.exp(-(((t % 1) - 0.52) ** 2) / 0.01) * 15
+    const leg = swing * (Math.sin(Math.PI * t + 0.5) * 40 + Math.sin(2 * Math.PI * t * 0.997 + 2.1) * 17)
+    d += `${x ? 'L' : 'M'}${x} ${(70 - step * (1 - swing * 0.45) - leg).toFixed(1)}`
+  }
+  return d
+}
+/** One stitch for each percent of error. The last one is cut to length. */
+const stitches = (v: string) => { const n = parseFloat(v); return { n, whole: Array.from({ length: Math.ceil(n) }, (_, i) => Math.min(1, n - i)) } }
+---
+<div class="arrive tunnel">
+  <Picture name="pocket" width={1920} height={900} first />
+  <div class="wrap words">
+    <h1>{project.name}</h1>
+    <p class="line">{project.line}</p>
+    <p class="get"><a href={project.live[0][1]}>{project.live[0][0]}</a><span>Latest version, APK, about 6 MB. Requires Android 10 or later. Installed outside Google Play, so Android will ask for permission.</span></p>
+    <Facts project={project} button />
+  </div>
+</div>
+
+<div class="denim" style={`--denim:url("${base}places/denim.webp")`}>
+  <i aria-hidden="true"></i><i aria-hidden="true"></i>
+  <div class="wrap">
+    <section class="problem">
+      <h2>Problem</h2>
+      <p class="big">{get('Problem').body[0]}</p>
+      <figure>
+        <div><b>In the hand</b><svg viewBox="0 0 1000 140" preserveAspectRatio="none" aria-hidden="true"><path d={trace(0)} /></svg></div>
+        <div><b>In the pocket</b><svg viewBox="0 0 1000 140" preserveAspectRatio="none" aria-hidden="true"><path d={trace(1)} /></svg></div>
+        <figcaption>Eight steps as measured by the phone in each position. Schematic, not recorded data.</figcaption>
+      </figure>
+    </section>
+
+    <section class="test">
+      <h2>{test.title}</h2>
+      <p>{test.body[0]}</p>
+    </section>
+
+    <figure class="sewn">
+      <h3 id="sewn">Error with the phone in a pocket (one stitch = 1%)</h3>
+      {table.rows.map((r) => {
+        const s = stitches(r[pocket])
+        return <div class="row"><span>{r[0]}</span><div class="seam" aria-hidden="true">{s.whole.map((w) => <i style={w < 1 ? `--w:${w.toFixed(2)}` : undefined}></i>)}</div><b style={`--n:${s.n}`}>{r[pocket]}</b></div>
+      })}
+    </figure>
+
+    <div class="scroll-x" tabindex="0" role="region" aria-label="Error by method and place">
+      <table>
+        <thead><tr>{table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+        <tbody>{table.rows.map((r) => <tr>{r.map((c, i) => (i ? <td>{c}</td> : <th scope="row">{c}</th>))}</tr>)}</tbody>
+      </table>
+    </div>
+    <p class="note">{table.note}</p>
+  </div>
+</div>
+
+<div class="out" aria-hidden="true">
+  <div class="view">
+    <div class="land"><Picture name="out-land" width={1600} height={900} /></div>
+    <div class="hole"><Picture name="out-hole" width={1600} height={900} /></div>
+    <div class="him"><Picture name="out-rider" width={800} height={900} /></div>
+  </div>
+</div>
+
+<div class="day">
+  <div class="wrap">
+    <section><h2>Result</h2><p class="big">{get('Result').body[0]}</p></section>
+    <section><h2>Limitations</h2><p>{get('Limitations').body[0]}</p></section>
+  </div>
+</div>
+
+<style>
+  .tunnel { background: linear-gradient(#5d9fd4, #dcebec 85%); color: #f3e8cf; }
+  .tunnel > :global(picture img) { object-position: 72% 60%; }
+  .tunnel .words { padding-right: 52%; }
+  .tunnel h1 { font-size: clamp(4.4rem, 11.5vw, 10.5rem); }
+
+  .get { margin-top: 1.5rem; max-width: 33rem; }
+  .get a { display: inline-block; padding: 0.75rem 1.2rem; border-radius: 3px; background: #f3e8cf; color: #0f2440; font-size: 1.15rem; font-weight: 700; line-height: 1.2; text-decoration: none; }
+  .get a:hover { background: #fff; }
+  .get span { display: block; margin-top: 0.6rem; line-height: 1.4; }
+
+  .denim { background: #0f2440 var(--denim) 0 0 / 480px 512px; position: relative; padding-block: 1px clamp(3rem, 6vw, 5rem); }
+  /* A felled seam between the picture and the cloth. */
+  .denim::before { content: ''; display: block; height: 13px; margin-top: -1px; border-block: 3px dashed var(--line); background: #0b1c33; box-shadow: 0 -2px 6px rgb(0 0 0 / 0.5); }
+  /* The side seams of the pocket, in the margins. */
+  .denim > i { position: absolute; top: 12px; bottom: 0; width: 15px; border-inline: 3px dashed var(--line); background: linear-gradient(90deg, #0a1a30, #1a3a63 50%, #0a1a30); box-shadow: 0 0 8px rgb(0 0 0 / 0.55); }
+  .denim > i:first-child { left: max(0.7rem, 50vw - 39.6rem); }
+  .denim > i + i { right: max(0.7rem, 50vw - 39.6rem); }
+  .problem { padding-top: clamp(3.5rem, 7vw, 5.5rem); display: grid; grid-template-columns: 4fr 8fr; gap: 1rem 4rem; }
+  .problem figure { grid-column: 1 / -1; margin-top: 2.2rem; display: grid; gap: 1.6rem; }
+  .problem figure div { display: grid; grid-template-columns: 9rem 1fr; align-items: center; }
+  .problem svg { width: 100%; height: 6.5rem; overflow: visible; }
+  .problem path { fill: none; stroke: var(--line); stroke-width: 4; stroke-dasharray: 9 4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .problem figcaption { margin-left: 9rem; color: var(--soft); }
+  .test { padding-top: clamp(3.5rem, 7vw, 5.5rem); display: grid; grid-template-columns: 4fr 8fr; gap: 1rem 4rem; }
+
+  .sewn { margin-top: 3.4rem; }
+  .row { display: grid; grid-template-columns: 12.5rem 1fr; gap: 0 1rem; align-items: center; margin-top: 0.9rem; position: relative; }
+  .row span { font-weight: 600; line-height: 1.2; }
+  .seam { display: flex; align-items: center; height: 2.6rem; }
+  .seam i { flex: 0 0 calc(100% / 52); height: 0.46rem; }
+  .seam i::before { content: ''; display: block; width: calc(var(--w, 1) * 78%); height: 100%; border-radius: 3px; background: linear-gradient(#ffc368, #e0962e 45%, #a9661a); box-shadow: 0 3px 3px rgb(0 0 0 / 0.45); }
+  .row b { position: absolute; left: calc(13.5rem + (100% - 13.5rem) * (var(--n) + 0.9) / 52); font-size: 1.9rem; font-stretch: 82%; line-height: 1; }
+  .scroll-x { overflow-x: auto; margin-top: 3.6rem; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; width: 100%; min-width: 34rem; }
+  th, td { text-align: right; padding: 0.7rem 0 0.7rem 1.5rem; border-bottom: 2px dashed rgb(224 150 46 / 0.55); font-weight: 450; }
+  th:first-child { text-align: left; padding-left: 0; }
+  thead th { font-weight: 650; }
+  tbody tr:nth-child(2) > * { font-weight: 750; }
+  .note { color: var(--soft); margin-top: 1rem; max-width: 60ch; }
+
+  .out { background: #5b93c6; position: relative; }
+  .view { position: relative; height: max(min(100svh, 56vw), min(60svh, 130vw)); overflow: hidden; }
+  /* Three pictures from one camera, 1600, 1600 and 800 wide, all 900 high: he is laid exactly over the rest. */
+  .view { container-type: size; }
+  .view > div { --k: max(100cqw / 1600, 100cqh / 900); position: absolute; left: 50%; top: 50%; width: calc(1600 * var(--k)); height: calc(900 * var(--k)); margin: calc(-450 * var(--k)) 0 0 calc(var(--mid, -800) * var(--k)); }
+  .view > .him { width: calc(800 * var(--k)); margin-left: calc((var(--mid, -800) + 400) * var(--k)); transform-origin: 47% 100%; }
+  .view :global(img) { width: 100%; height: 100%; }
+  .hole { transform-origin: 41% 56%; }
+
+  .day { --ink: #10202f; --mark: var(--red); background: #e2ece6; color: var(--ink); padding-block: clamp(3rem, 6vw, 5rem) clamp(4rem, 8vw, 6.5rem); }
+  .day .wrap { display: grid; grid-template-columns: 7fr 5fr; gap: 3rem 5rem; }
+  .day h2 { margin-bottom: 1rem; }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .out { height: 190vh; view-timeline: --out block; }
+      .view { position: sticky; top: 0; height: 100vh; height: 100svh; }
+      /* The timelines are in rules of their own: the build folds them into the short form, which browsers do not read. */
+      .hole { animation: grow linear both; }
+      .him { animation: go linear both; }
+      .view > .hole, .view > .him { animation-timeline: --out; animation-range: contain 0% contain 100%; }
+      .seam { animation: sew linear both; }
+      .row > .seam { animation-timeline: view(); animation-range: cover 2% cover 24%; }
+    }
+  }
+  @keyframes grow { from { transform: none; } 85%, to { transform: scale(3.4); visibility: visible; } }
+  @keyframes go { from { transform: none; } to { transform: scale(0.9); } }
+  @keyframes sew { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  /* No room beside the picture: words first, then the picture. */
+  @media (max-width: 62rem) {
+    .tunnel { background: #050d17; }
+    .tunnel .words { padding-right: 0; padding-bottom: 0; }
+    .tunnel > :global(picture) { background: linear-gradient(#5d9fd4, #dcebec 85%); }
+    .tunnel > :global(picture img) { aspect-ratio: 1 / 0.9; object-position: 73% 50%; }
+  }
+  @media (max-width: 46rem) {
+    .problem, .test, .day .wrap { grid-template-columns: minmax(0, 1fr); }
+    .problem figure div, .row { grid-template-columns: minmax(0, 1fr); }
+    .problem figcaption { margin-left: 0; }
+    .denim > i { display: none; }
+    .row b { left: calc(100% * (var(--n) + 1.4) / 52); bottom: 0; font-size: 1.5rem; }
+    .row:nth-of-type(1) b { left: auto; right: 0; bottom: 1.9rem; }
+    .seam { height: 1.8rem; }
+    .view { --mid: -690; }
+    table { min-width: 0; font-size: 1rem; }
+    th, td { padding-left: 0.5rem; line-height: 1.25; }
+  }
+</style>

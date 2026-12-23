@@ -1,0 +1,262 @@
+---
+// AceIIIT: at the desks outside the campus, clear noon. The page has a working model of its rules.
+import Picture from '../Picture.astro'
+import Facts from './Facts.astro'
+import { lead, sections } from './parts'
+import type { Project } from '../../data/projects'
+interface Props { project: Project }
+const { project } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const get = sections(project)
+const [owns, twice, ai] = get('Key decisions').body.map(lead)
+const [tests, load] = get('Testing').body[0].split(/(?<=privacy\.) /)
+/** Small squares in rows, one for each thing counted. */
+const marks = (from: number, n: number, across: number) => Array.from({ length: n }, (_, i) => from + i).map((i) => `M${(i % across) * 10} ${Math.floor(i / across) * 10}h7v7h-7z`).join('')
+---
+<Fragment set:html={`<style>.inner{--plaster:url("${base}places/plaster.webp")}</style>`} />
+<div class="arrive desks">
+  <Picture name="desks" width={1920} height={900} first />
+  <div class="wrap words">
+    <h1>{project.name}</h1>
+    <p class="line">{project.line}</p>
+    <Facts project={project} />
+  </div>
+</div>
+
+<div class="wrap pair">
+  <section><h2>Problem</h2><p class="big">{get('Problem').body[0]}</p></section>
+  <section><h2>Role</h2><p>{get('Role').body[0]}</p></section>
+</div>
+
+<section class="hall" aria-labelledby="beat" style={`--wood:url("${base}places/wood.webp")`}>
+  <div class="wrap">
+    <h2 id="beat">Exam timing: interactive model</h2>
+    <div class="cols">
+      <div class="rules">
+        <h3>{owns[0]}.</h3>
+        <p>{owns[1]}</p>
+        <p class="do" hidden><button type="button" data-do="clock">Set the device clock back</button><button type="button" data-do="move">Continue on the phone</button></p>
+        <h3>{twice[0]}.</h3>
+        <p>{twice[1]}</p>
+        <p class="do" hidden><button type="button" data-do="submit">Submit</button></p>
+      </div>
+      <figure class="model" data-on="computer">
+        <div class="time" aria-hidden="true">
+          <i class="rail"></i>
+          <span class="flag"><b>Deadline 12:00</b></span>
+          <span class="mark server"><b>Server <span data-show="server">10:18</span></b></span>
+          <span class="mark own"><b>Device <span data-show="own">10:18</span></b></span>
+        </div>
+        <figcaption>
+          <p class="says" aria-live="polite" data-show="says">The server has started this attempt and set its deadline.</p>
+          <p class="note">Illustration of the rules with example times. Not a screenshot of the portal.</p>
+        </figcaption>
+        <div class="devices" aria-hidden="true">
+          {['computer', 'phone'].map((d) => (
+            <div class={`device ${d}`}>
+              <div class="screen">
+                <div class="bar"><span>Section 1</span><span class="left" data-show="left">01:42:00</span></div>
+                <div class="paper">
+                  <div class="ask"><i style="width:92%"></i><i style="width:70%"></i>{[60, 44, 72, 52].map((w, i) => <span class={i === 2 ? 'opt on' : 'opt'}><u></u><i style={`width:${w}%`}></i></span>)}</div>
+                  <div class="map">{Array.from({ length: 20 }, (_, i) => <i class={i % 5 === 1 ? 'later' : i < 11 ? 'done' : ''}></i>)}</div>
+                </div>
+                <p class="off">Signed out</p>
+                <p class="over">Attempt closed</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <section class="ai">
+    <div><h2>{ai[0]}.</h2><p>{ai[1]}</p></div>
+    <figure aria-label="Answers are processed by conventional code to produce score, rank and access. Separately and optionally, results are sent to a language model that writes a revision plan.">
+      <ol class="must"><li>Answers</li><li>Conventional code</li><li>Score, rank, access</li></ol>
+      <ol class="may"><li>Results</li><li>Language model</li><li>Revision plan</li></ol>
+    </figure>
+  </section>
+
+  <section class="proof">
+    <h2>Testing</h2>
+    <div>
+      <figure>
+        {[89, 34].map((across) => <svg class={across > 50 ? 'wide' : 'slim'} viewBox={`0 0 ${across * 10 - 3} ${Math.ceil(356 / across) * 10 - 3}`} role="img" aria-label="356 squares, one for each test"><path d={marks(0, 356, across)} /></svg>)}
+        <figcaption>{tests}</figcaption>
+      </figure>
+      <figure class="load">
+        {[89, 34].map((across) => <svg class={across > 50 ? 'wide' : 'slim'} viewBox={`0 0 ${across * 10 - 3} ${Math.ceil(150 / across) * 10 - 3}`} role="img" aria-label="150 squares, one for each student in the largest load test; the first 20 are darker, for the smallest"><path class="few" d={marks(0, 20, across)} /><path d={marks(20, 130, across)} /></svg>)}
+        <figcaption>{load}</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="limits"><h2>Limitations</h2><p class="big">{get('Limitations').body[0]}</p></section>
+</div>
+
+<style>
+  :global(.inner[data-place='desks']) { background-image: var(--plaster); }
+  .desks .words { padding-right: 52%; }
+  .desks h1 { max-width: 9.6ch; }
+  .desks > :global(picture img) { object-position: 8% 100%; }
+
+  .pair { display: grid; grid-template-columns: 7fr 4fr; gap: 2rem 6rem; padding-block: clamp(3.5rem, 8vw, 6.5rem); }
+  .pair h2 { margin-bottom: 1rem; }
+  .pair section:last-child { padding-top: 0.2rem; }
+
+  .hall { --desk: 5.6rem; position: relative; background: linear-gradient(#0f2032, #1b3650 calc(100% - var(--desk))); color: #eef3ea; padding-top: clamp(3rem, 6vw, 4.6rem); }
+  /* The desk the two devices stand on: its top, its edge, and the dark under it. */
+  .hall::after { content: ''; position: absolute; inset: auto 0 0; height: var(--desk); background: linear-gradient(rgb(20 10 0 / 0.42), transparent 18%) 0 0 / 100% 3.9rem no-repeat, linear-gradient(rgb(25 12 0 / 0.55) 0 0) 0 3.9rem / 100% 0.9rem no-repeat, linear-gradient(#0a1420 0 0) 0 100% / 100% 0.8rem no-repeat, var(--wood) 0 0 / 640px; }
+  .hall .wrap { position: relative; z-index: 1; }
+  .cols { display: grid; grid-template-columns: 5fr 7fr; gap: 3rem 5rem; margin-top: 1.6rem; align-items: end; }
+  .rules { padding-bottom: calc(var(--desk) + 2.6rem); align-self: start; }
+  .rules h3 { margin-bottom: 0.6rem; }
+  .rules h3:not(:first-child) { margin-top: 2.6rem; }
+  .do { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.2rem; }
+  .do[hidden] { display: none; }
+  button { font: inherit; font-weight: 650; line-height: 1.2; color: #10202f; background: #f7f4ec; border: 0; border-radius: 3px; padding: 0.75rem 1rem; cursor: pointer; box-shadow: 0 3px 0 #8fa0ac; }
+  button:hover { background: #fff; }
+  button:focus-visible { outline-color: #f0a24a; }
+  button:active { translate: 0 2px; box-shadow: 0 1px 0 #8fa0ac; }
+
+  .time { position: relative; height: 5.8rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .rail { position: absolute; inset: 50% 0 auto; height: 3px; background: repeating-linear-gradient(90deg, #7f93a4 0 2px, transparent 2px 5.555%), linear-gradient(#4a6076 0 0) 0 100% / 100% 1px no-repeat; height: 9px; }
+  .time span { white-space: nowrap; }
+  .flag, .mark { position: absolute; }
+  .flag { right: 0; bottom: 50%; height: 3rem; border-right: 3px solid #f0a24a; padding-right: 0.6rem; }
+  .mark { left: calc((var(--at, 78) / 180) * 100%); transition: left 0.9s cubic-bezier(0.3, 0, 0.2, 1); }
+  .mark b { position: absolute; left: 0; translate: -50% 0; font-weight: 600; }
+  .server { bottom: 50%; height: 1.1rem; border-left: 3px solid #eef3ea; }
+  .server b { bottom: 1.2rem; }
+  .own { top: 50%; height: 1.1rem; border-left: 3px solid #8fb7d6; color: #b9d5ea; }
+  .own b { top: 1.2rem; }
+
+  .devices { display: grid; grid-template-columns: minmax(0, 31rem) 8.4rem; justify-content: space-between; gap: 2.2rem; align-items: end; padding-bottom: 2.4rem; }
+  .screen { position: relative; background: #f7f4ec; color: #17202a; overflow: hidden; }
+  .computer { border: 9px solid #1b1e22; border-bottom-width: 13px; border-radius: 6px; position: relative; margin-bottom: 2.7rem; box-shadow: 0 1px 0 1px #39434d; }
+  .computer::after { content: ''; position: absolute; left: 50%; top: calc(100% + 13px); translate: -50% 0; width: 9rem; height: 1.7rem; background: linear-gradient(90deg, transparent 40%, #1b1e22 40% 60%, transparent 60%) 0 0 / 100% 1.2rem no-repeat, linear-gradient(#1b1e22 0 0) 0 100% / 100% 0.5rem no-repeat; }
+  .phone { border: 7px solid #1b1e22; border-block-width: 13px; border-radius: 12px; box-shadow: 0 1px 0 1px #39434d, 0 16px 12px -6px rgb(20 8 0 / 0.6); }
+  .bar { display: flex; justify-content: space-between; padding: 0.4rem 0.8rem; background: #1f3a5c; color: #fff; font-weight: 600; font-size: 0.95rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .paper { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; padding: 1.1rem 1rem 1.3rem; }
+  .ask i { display: block; height: 7px; background: #3a4048; margin-bottom: 9px; }
+  .opt { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
+  .opt u { width: 13px; height: 13px; border: 2px solid #3a4048; border-radius: 50%; }
+  .opt.on u { background: #2e7d5b; border-color: #2e7d5b; }
+  .opt i { background: #a7adb3; margin: 0; }
+  .map { display: grid; grid-template-columns: repeat(5, 15px); gap: 5px; align-content: end; }
+  .map i { height: 15px; background: #cfd3d6; }
+  .map .done { background: #2e7d5b; }
+  .map .later { background: #c9793f; }
+  .phone .bar { padding-inline: 0.5rem; font-size: 0.85rem; }
+  .phone .bar span:first-child { display: none; }
+  .phone .bar { justify-content: center; }
+  .phone .paper { grid-template-columns: 1fr; gap: 1rem; padding: 0.8rem 0.6rem 1rem; }
+  .phone .map { grid-template-columns: repeat(5, 1fr); }
+  .screen .off, .screen .over { margin: 0; }
+  .off, .over { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-weight: 700; line-height: 1.15; opacity: 0; transition: opacity 0.35s; }
+  .off { background: rgb(27 30 34 / 0.9); color: #dfe6ea; }
+  .over { background: #f7f4ec; color: #1f3a5c; font-size: 1.3rem; }
+  .phone .over { font-size: 1.05rem; }
+  .model[data-on='computer'] .phone .off, .model[data-on='phone'] .computer .off { opacity: 1; }
+  .model[data-over][data-on='computer'] .computer .over, .model[data-over][data-on='phone'] .phone .over { opacity: 1; }
+  .says { font-size: 1.25rem; line-height: 1.35; font-weight: 600; min-height: 5.1rem; margin-top: 1.1rem; }
+  .note { color: #b4c3ce; margin-block: 0 1.4rem; }
+
+  .ai { display: grid; grid-template-columns: 5fr 7fr; gap: 2rem 5rem; align-items: center; padding-top: clamp(4rem, 8vw, 6.5rem); }
+  .ai h2 { margin-bottom: 1rem; }
+  .ai ol { display: grid; grid-template-columns: repeat(3, 1fr); font-weight: 650; line-height: 1.2; }
+  .ai li { position: relative; padding-top: 1.5rem; padding-right: 1rem; }
+  .ai li::before { content: ''; position: absolute; left: 0; top: 0; width: 13px; height: 13px; background: currentColor; }
+  .ai li:not(:last-child)::after { content: ''; position: absolute; left: 13px; right: 0; top: 5px; border-top: 3px solid; }
+  .may { margin-top: 2.2rem; color: var(--soft); }
+  .may li::before { background: none; border: 3px solid; }
+  .may li:not(:last-child)::after { border-top-style: dotted; }
+
+  .proof { padding-top: clamp(4rem, 8vw, 6.5rem); }
+  .proof > div { margin-top: 1.8rem; }
+  .proof svg { width: 100%; height: auto; fill: #2e7d5b; display: block; }
+  .proof .slim { display: none; }
+  .proof .load svg { fill: #2f5f8a; }
+  .proof .load .few { fill: #10202f; }
+  .proof figcaption { margin-top: 0.8rem; max-width: 60ch; }
+  .load { margin-top: 2.6rem; }
+  .limits { display: grid; grid-template-columns: 5fr 7fr; gap: 1rem 5rem; padding-block: clamp(4rem, 8vw, 6.5rem); }
+
+  @media (max-width: 62rem) {
+    .ai { grid-template-columns: minmax(0, 1fr); }
+    /* The buttons come together just above the model, so that what they do is on the screen. */
+    .cols { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+    .rules { display: contents; }
+    .do { order: 1; margin-top: 0; padding-top: 0.7rem; }
+    .rules p + .do:not(.do ~ .do) { margin-top: 1.6rem; }
+    .model { order: 2; margin-top: 1.6rem; }
+  }
+  /* No room beside the picture: words first, then the picture. */
+  @media (max-width: 62rem) {
+    .desks { background: linear-gradient(#4a96cd, #b9cddb 72%, #cfdbe0); }
+    .desks .words { padding-right: 0; padding-bottom: 0; }
+    .desks > :global(picture img) { aspect-ratio: 1 / 0.86; object-position: 60% 100%; mask: linear-gradient(transparent, #000 34%); }
+  }
+  @media (max-width: 46rem) {
+    .pair, .limits { grid-template-columns: minmax(0, 1fr); }
+    .devices { grid-template-columns: 1fr 6.4rem; gap: 1rem; }
+    .computer .map { display: none; }
+    .computer .paper { grid-template-columns: 1fr; }
+    .computer .bar span:first-child { display: none; }
+    .proof .wide { display: none; }
+    .proof .slim { display: block; }
+  }
+  @media (prefers-reduced-motion: reduce) { .mark, .off, .over { transition: none; } }
+</style>
+
+<script>
+  const model = document.querySelector<HTMLElement>('.model')!
+  const show = (name: string, text: string) => model.querySelectorAll(`[data-show="${name}"]`).forEach((el) => (el.textContent = text))
+  const button = (name: string) => document.querySelector<HTMLButtonElement>(`[data-do="${name}"]`)!
+  const [clock, move, submit] = ['clock', 'move', 'submit'].map(button)
+  document.querySelectorAll<HTMLElement>('.do').forEach((el) => (el.hidden = false))
+
+  const DEADLINE = 12 * 3600, OPENED = 10 * 3600 + 18 * 60, FIRST = 9 * 3600
+  const two = (n: number) => String(Math.floor(n)).padStart(2, '0')
+  const hm = (s: number) => `${two(s / 3600)}:${two((s / 60) % 60)}`
+  const began = performance.now()
+  let back = 0, over = 0, stopped = 0
+  const server = () => OPENED + Math.floor((performance.now() - began) / 1000)
+  const say = (text: string) => show('says', text)
+  function tick() {
+    const now = server(), left = Math.max(0, DEADLINE - (over ? stopped : now)), own = now - back
+    show('server', hm(now))
+    show('own', hm(own))
+    show('left', `${two(left / 3600)}:${two((left / 60) % 60)}:${two(left % 60)}`)
+    for (const [name, at] of [['.server', now], ['.own', own]] as const) model.querySelector<HTMLElement>(name)!.style.setProperty('--at', String((at - FIRST) / 60))
+  }
+  tick()
+  setInterval(() => document.hidden || tick(), 1000)
+
+  clock.addEventListener('click', () => {
+    back = back ? 0 : 1800
+    clock.textContent = back ? 'Reset the device clock' : 'Set the device clock back'
+    tick()
+    say(back ? `The device clock now reads ${hm(server() - back)}. The remaining time is unchanged, because the deadline is set by the server.` : 'The device clock has been reset. The remaining time did not change.')
+  })
+  move.addEventListener('click', () => {
+    if (over) return say('This attempt is closed on all devices.')
+    const to = model.dataset.on === 'computer' ? 'phone' : 'computer', from = to === 'phone' ? 'computer' : 'phone'
+    model.dataset.on = to
+    move.textContent = `Continue on the ${from}`
+    say(`The session is now active on the ${to}, with the same answers and deadline. The ${from} has been signed out.`)
+  })
+  submit.addEventListener('click', () => {
+    over++
+    if (over === 1) {
+      stopped = server()
+      model.dataset.over = ''
+      submit.textContent = 'Submit again'
+      say('Submitted. The attempt is closed and the server calculates the score.')
+    } else say('The attempt is already closed. The second submission had no effect.')
+    tick()
+  })
+</script>

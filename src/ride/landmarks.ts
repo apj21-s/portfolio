@@ -6,7 +6,11 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Kit, paint, seeded, shadowed, solid } from './kit'
 import { LAP2, LAP3, R1, clamp, frame, lerp, normalAt, pAt, roadDistance, smooth, theta } from './track'
 import { heightAt, light, type Patch } from './terrain'
-import { alpona, bay, blankSign, boulders, campus, cottage, family, gate, his, kite, pegs, screenDesk, strip } from './props'
+import { alpona, bay, blankSign, boulders, campus, cottage, gate, institute, his, kite, pegs, screenDesk, strip, vidyalaya } from './props'
+import { family } from './family'
+import { schoolLights } from './classrooms'
+import { students, studentsHere } from './students'
+import { SPOT, landing, rolling } from './launch'
 import { createVegetation } from './vegetation'
 
 type P3 = [number, number, number]
@@ -14,6 +18,14 @@ const CREAM = 0xe9dfc8, INK = 0x24262b, WOOD = 0x8a5f39, CANE = 0xc79a5c, GOLD =
 
 /** Lamps share one material so the whole festival can be dimmed together. */
 const bulbs = new MeshBasicMaterial({ color: 0xffc56b })
+/** Festival lights run: a soft wave of brightness passes along every string. */
+const running = { value: 0 }
+bulbs.onBeforeCompile = (s) => {
+  s.uniforms.running = running
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBulb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBulb = position;')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBulb; uniform float running;')
+    .replace('#include <color_fragment>', 'float along = abs(vBulb.x) * 1.5 - vBulb.y * 1.1 + vBulb.z * 2.4; diffuseColor.rgb *= .45 + .80 * pow(.5 + .5 * sin(along * 2.2 - running * 3.4), 2.);')
+}
 const panes = new MeshBasicMaterial({ color: 0xffd38a })
 const warm = new Color(0xffc877)
 
@@ -57,39 +69,6 @@ function rover() {
   }
   k.rod([0.13, 0.4, -0.27], [0.13, 0.62, -0.27], 0.012, 0xd6d8da).box([0.17, 0.06, 0.05], INK, [0.13, 0.64, -0.28])
   return k.mesh()
-}
-
-/** Exam hall: long verandah, columns, clock, and desks set out in the sun. */
-function hall() {
-  const g = new Group()
-  const k = new Kit().of('plaster', 0.45)
-  const wall = 0xd9c7a0, trim = 0xf1e8d4, roof = 0x8b4a33
-  k.box([7.2, 0.3, 3.4], 0xa99a80, [0, 0.15, 0]).box([7.5, 0.16, 3.8], 0xbcae93, [0, 0.06, 0])
-  k.box([6.7, 2.3, 2.1], wall, [0, 1.45, -0.45]).box([7.1, 0.2, 3.3], trim, [0, 2.72, 0])
-  k.box([6.7, 0.34, 2.9], wall, [0, 2.95, 0]).box([7, 0.1, 3.15], trim, [0, 3.16, 0])
-  for (let i = 0; i < 8; i++) {
-    const x = -3.2 + i * (6.4 / 7)
-    k.drum(0.12, 0.14, 2.2, trim, [x, 1.45, 1.3], [0, 0, 0], 8).box([0.36, 0.1, 0.36], trim, [x, 2.56, 1.3]).box([0.36, 0.1, 0.36], trim, [x, 0.36, 1.3])
-  }
-  for (let i = 0; i < 7; i++) {
-    const x = -2.74 + i * (6.4 / 7)
-    k.box([0.52, 0.95, 0.05], 0x3e5a63, [x, 1.5, -1.5]).box([0.62, 0.07, 0.12], trim, [x, 0.98, -1.54])
-    if (i === 3) k.box([0.72, 1.5, 0.05], 0x4d3524, [x, 1.05, 0.61])
-    else {
-      k.of().box([0.5, 0.93, 0.03], 0x1f2d33, [x, 1.5, 0.605]).of('wood', 1)
-      for (const a of [-0.27, 0, 0.27]) k.box([0.04, 1.0, 0.07], 0x2f5d4a, [x + a, 1.5, 0.63])
-      for (const b of [-0.5, 0.18, 0.5]) k.box([0.58, 0.04, 0.07], 0x2f5d4a, [x, 1.5 + b, 0.63])
-      for (let q = 0; q < 9; q++) k.box([0.5, 0.02, 0.05], 0x3a6b57, [x, 1.05 + q * 0.066, 0.625], [0.5, 0, 0])
-      k.of('plaster', 0.45).box([0.66, 0.07, 0.16], trim, [x, 0.96, 0.66]).box([0.7, 0.05, 0.14], trim, [x, 2.06, 0.66])
-    }
-  }
-  k.box([1.5, 1.05, 0.9], wall, [0, 3.6, 0.6]).of('tiles', 1.1).add(new ConeGeometry(1.2, 0.55, 4), roof, [0, 4.4, 0.6], [0, Math.PI / 4, 0]).of()
-  k.drum(0.36, 0.36, 0.06, trim, [0, 3.65, 1.07], [Math.PI / 2, 0, 0], 20).drum(0.31, 0.31, 0.07, 0xfbf8ef, [0, 3.65, 1.08], [Math.PI / 2, 0, 0], 20)
-  k.box([0.035, 0.24, 0.02], INK, [0, 3.76, 1.13]).box([0.17, 0.035, 0.02], INK, [0.07, 3.65, 1.13])
-  k.of('plaster', 0.45)
-  for (let s = 0; s < 3; s++) k.box([1.9 - s * 0.1, 0.1, 0.24], 0xbcae93, [0, 0.05 + s * 0.1, 2.24 - s * 0.24])
-  g.add(k.mesh(solid, 0.9))
-  return g
 }
 
 function desk(i: number) {
@@ -362,51 +341,70 @@ function ramp() {
   return k.mesh()
 }
 
-interface Item { object: Object3D; T: number; off: number; yaw: number; from: number; until: number; size: number; stand: number; walk?: (p: number) => number; spin?: (p: number) => number }
+interface Item { object: Object3D | null; make: () => Object3D | null; T: number; off: number; yaw: number; from: number; until: number; size: number; stand: number; walk?: (p: number) => number; spin?: (p: number) => number; act?: (p: number, time: number) => void }
 
 /** Ground kept level under each building: angle, latitude, radius, bare earth. */
 export const patches: Patch[] = [
   [0.12, -0.55, 0.5, 0.35], [1.25, 0, 0.42, 0.3], [1.12, 0.3, 0.22, 0.3], [1.95, -0.7, 0.42, 0.25], [2.0, 0.25, 0.2, 0.3], [2.35, 0.24, 0.24, 0.3], [2.7, 0.22, 0.2, 0.3],
-  [3.35, -0.27, 0.12, 0.05], [4.95, 0.3, 0.14, 0.2], [0.95, -0.43, 0.38, 0.25], [1.7, -0.29, 0.14, 0.4], [3.0, 0, 0.42, 0.1], [5.2, -0.3, 0.2, 0.3],
+  [4.13, -0.27, 0.13, 0.05], [4.95, 0.3, 0.14, 0.2], [0.95, -0.43, 0.38, 0.25], [1.7, -0.29, 0.14, 0.4], [3.0, 0, 0.42, 0.1], [5.2, -0.3, 0.2, 0.3],
 ]
 
+const lazy = <T>(make: () => T) => { let it: T | undefined; return () => (it ??= make()) }
 export function createLandmarks(planet: Group) {
   const items: Item[] = []
   /** `lead` and `trail`: how far before and after him, in radians, the object exists. It comes and goes behind the horizon. */
-  const put = (object: Object3D, T: number, off: number, yaw: number, { size = 1, lead = 2.1, trail = 1.7, from = pAt(T - lead), until = T + trail >= theta(1) ? 2 : pAt(T + trail), stand = 0, walk, spin }: { size?: number; stand?: number; lead?: number; trail?: number; from?: number; until?: number; walk?: (p: number) => number; spin?: (p: number) => number } = {}) => {
-    planet.add(object)
-    items.push({ object, T, off, yaw, from, until, size, stand, walk, spin })
-    return object
+  const put = (make: () => Object3D | null, T: number, off: number, yaw: number, { size = 1, lead = 2.1, trail = 1.7, from = pAt(T - lead), until = T + trail >= theta(1) ? 2 : pAt(T + trail), stand = 0, walk, spin, act }: { size?: number; stand?: number; lead?: number; trail?: number; from?: number; until?: number; walk?: (p: number) => number; spin?: (p: number) => number; act?: (p: number, time: number) => void } = {}) => {
+    items.push({ object: null, make, T, off, yaw, from, until, size, stand, walk, spin, act })
+  }
+  /** Nothing is modelled before it is needed: the first scene opens sooner, and the rest follows while he rides. */
+  const build = (it: Item) => {
+    it.object = it.make()
+    if (it.object) planet.add(it.object)
+    return it.object
   }
   const H = Math.PI / 2
   // Lap one: home.
-  put(cottage(), 0.12, -2.55, H, { from: -1, until: 0.166, size: 0.86, stand: 0.62 })
+  put(() => cottage(), 0.12, -2.55, H, { from: -1, until: 0.166, size: 0.86, stand: 0.62 })
   // Lap two: school.
-  put(gate(), LAP2 + 1.25, 0, 0, { lead: 1.6, until: 0.3 })
-  // They stand and watch him to the gate, then turn and walk home.
-  put(family(), LAP2 + 1.04, 1.45, 0.3, { from: pAt(LAP2 - 0.4), until: 0.25, walk: (p) => -1.1 * smooth(0.206, 0.25, p), spin: (p) => Math.PI * smooth(0.1855, 0.1945, p) })
-  put(hall(), LAP2 + 1.95, -5.3, H, { size: 0.8, lead: 1.7, until: 0.34 })
-  for (let i = 0; i < 7; i++) put(bay(1), LAP2 + 2.05 + i * 0.135, 1.95, 0, { lead: 1.4, until: 0.331 })
-  put(lander(), LAP2 + 3.38, -2.7, 0.7, { from: 0.338, until: 0.422 })
-  put(rover(), LAP2 + 3.2, -1.35, 0.5, { from: 0.338, until: 0.422 })
-  for (const [t, off, seed] of [[4.62, 1.75, 3], [4.92, -1.8, 5], [5.2, 1.9, 8]]) put(blankSign(seed), LAP2 + t, off, 0.2, { lead: 1.6 })
-  put(house(14), LAP2 + 4.95, 4.3, -H - 0.3, { lead: 1.8 })
-  put(ramp(), LAP2 + 5.55, 0, 0, { lead: 1.4, trail: 1 })
+  // It swings shut once his trunk is clear, knocks once against the stop, and stays shut.
+  let school!: ReturnType<typeof gate>
+  put(() => (school = gate()), LAP2 + 1.25, 0, 0, { lead: 1.6, until: 0.3, act: (p) => { const t = clamp((p - 0.2165) / 0.0145), k = clamp((p - 0.231) / 0.007); school.swing(t * t * (1.6 - 0.6 * t) - 0.05 * Math.sin(k * Math.PI) * (1 - k)) } })
+  // They wave until the gate has shut, then turn and walk home.
+  const waiting = LAP2 + 0.9
+  let them: ReturnType<typeof family> = null
+  put(() => (them = family(waiting)), waiting, 0, 0, { from: pAt(LAP2 - 0.4), until: 0.258, walk: (p) => -1.1 * smooth(0.234, 0.258, p), act: (p, time) => them?.act(p, time) })
+  // The boys come with the building, or as soon after it as their file is here.
+  let vidya: Group | null = null, boys: ReturnType<typeof students> | null = null
+  const rooms = lazy(schoolLights)
+  const fill = () => { if (vidya && !boys && studentsHere()) boys = students(planet, LAP2 + 1.98, vidya, rooms()) }
+  put(() => { vidya = vidyalaya(); vidya.add(rooms()); fill(); return vidya }, LAP2 + 1.98, -6.2, H, { lead: 1.7, until: 0.352, stand: 0.25 })
+  for (let i = 0; i < 6; i++) put(() => bay(1), LAP2 + 2.4 + i * 0.135, 1.95, 0, { lead: 1.4, until: 0.331 })
+  // The lander comes down ahead of him on threads; the rover rolls off its ramp and keeps him company.
+  let vikram: ReturnType<typeof landing>, pragyan: ReturnType<typeof rolling>
+  put(() => (vikram = landing(lander())).object, SPOT.T, SPOT.off, SPOT.yaw, { from: 0.409, until: 0.493, act: (p, time) => vikram.act(p, time) })
+  put(() => (pragyan = rolling(rover())).object, SPOT.T, 0, 0, { from: 0.409, until: 0.493, act: (p) => pragyan.act(p) })
+  for (const [t, off, seed] of [[4.62, 1.75, 3], [4.92, -1.8, 5], [5.2, 1.9, 8]]) put(() => blankSign(seed), LAP2 + t, off, 0.2, { from: 0.486 })
+  put(() => house(14), LAP2 + 4.95, 4.3, -H - 0.3, { from: 0.486 })
+  put(() => ramp(), LAP2 + 5.55, 0, 0, { lead: 1.4, trail: 1 })
   // Lap three: Hyderabad.
-  put(campus(), LAP3 + 0.95, -5.9, H, { lead: 1.6 })
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) put(screenDesk(), LAP3 + 0.76 + i * 0.12, -2.1 - r * 1.15, H, { lead: 1.3 })
-  for (const [t, off, seed, size] of [[0.28, -4.6, 2, 1.3], [1.4, -5.6, 4, 1.1], [0.42, 3.1, 7, 0.55], [2.45, -4.4, 9, 1.2]]) put(boulders(seed), LAP3 + t, off, seed, { size })
-  put(tote(), LAP3 + 1.62, -3.5, 1.15, { size: 0.78 })
-  const homes: [number, number][] = [[1.48, 3.1], [1.62, 3.5], [1.8, 3.0], [1.95, -3.0], [2.0, 3.4], [2.12, -3.2], [2.2, 3.1], [2.32, -3.3], [1.9, 5.3], [2.12, 5.4], [2.05, -5.4]]
-  homes.forEach(([t, off], i) => put(house(i + 11), LAP3 + t, off, off > 0 ? -H + 0.2 * (i % 3) : H - 0.2 * (i % 3), { lead: 1.6 }))
-  const gateway = put(pandal(), LAP3 + 3, 0, 0, { lead: 1.6 })
-  const crest = kite(his).group
-  crest.position.set(0, 5.4, 0.7)
-  crest.scale.setScalar(1.25)
-  gateway.add(crest)
-  for (let i = 0; i < 6; i++) for (const q of [1, -1]) if (i !== 2) put(lampPole(q), LAP3 + 2.58 + i * 0.2, q * 3.1, 0, { lead: 1.5 })
-  put(cottage(), LAP3 + 5.24, -4, H, { size: 0.95, lead: 1.3, stand: 0.4 })
-  for (let i = 0; i < 13; i++) put(pegs(0.082), LAP3 + 5.2 + i * 0.082, 0, 0, { lead: 1.5 })
+  // The other gate: this one opens for him as he comes up to it.
+  let college!: ReturnType<typeof institute>
+  put(() => (college = institute()), LAP3 + 0.92, 0, 0, { lead: 1.5, trail: 1.2, act: (p) => { const t = clamp((p - 0.688) / 0.017); college.swing(1 - t * t * (3 - 2 * t)) } })
+  put(() => campus(), LAP3 + 1.4, -5.9, H, { lead: 1.6 })
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) put(() => screenDesk((i + r) % 2 === 1), LAP3 + 1.16 + i * 0.12, -2.1 - r * 1.15, H, { lead: 1.3 })
+  for (const [t, off, seed, size] of [[0.2, -4.9, 2, 1.3], [1.45, 6.4, 4, 1.1], [0.42, 3.1, 7, 0.55], [2.45, -4.4, 9, 1.2]]) put(() => boulders(seed), LAP3 + t, off, seed, { size })
+  put(() => tote(), LAP3 + 1.84, -3.5, 1.15, { size: 0.78 })
+  const homes: [number, number][] = [[1.72, 3.1], [1.66, 5.6], [1.84, 3.0], [2.0, -3.1], [2.0, 3.4], [2.12, -3.2], [2.2, 3.1], [2.32, -3.3], [1.9, 5.3], [2.12, 5.4], [2.05, -5.4]]
+  homes.forEach(([t, off], i) => put(() => house(i + 11), LAP3 + t, off, off > 0 ? -H + 0.2 * (i % 3) : H - 0.2 * (i % 3), { lead: 1.6 }))
+  put(() => {
+    const gateway = pandal(), crest = kite(his).group
+    crest.position.set(0, 5.4, 0.7)
+    crest.scale.setScalar(1.25)
+    return gateway.add(crest)
+  }, LAP3 + 3, 0, 0, { lead: 1.6 })
+  for (let i = 0; i < 6; i++) for (const q of [1, -1]) if (i !== 2) put(() => lampPole(q), LAP3 + 2.58 + i * 0.2, q * 3.1, 0, { lead: 1.5 })
+  put(() => cottage(), LAP3 + 5.24, -4, H, { size: 0.95, lead: 1.3, stand: 0.4 })
+  for (let i = 0; i < 13; i++) put(() => pegs(0.082), LAP3 + 5.2 + i * 0.082, 0, 0, { lead: 1.5 })
 
   // Flat things that follow the ground: the rice-paste drawing before the puja, and the roads he did not take.
   const flat = new Group()
@@ -417,36 +415,60 @@ export function createLandmarks(planet: Group) {
   const forks = [1, -1, 1].map((q, i) => strip(4.55 + i * 0.3, 5.15 + i * 0.28, (u) => q * (0.03 + 0.46 * u ** 1.4), 1.0, 0.035, soil, 40, 6))
   flat.add(...forks)
 
-  const plants = createVegetation(planet, patches, (t, lat, n) => !homes.some(([a, b]) => normalAt(a, b / R1).angleTo(n) < 0.12) && !(t > 3.35 && t < 4.95 && Math.abs(lat) < 0.42))
+  const yards = homes.map(([a, b]) => normalAt(a, b / R1)), NEAR = Math.cos(0.12)
+  const plants = createVegetation(planet, patches, (t, lat, n) => !yards.some((yard) => yard.dot(n) > NEAR) && !(t > 0.6 && t < 0.98 && lat > 0.12 && lat < 0.7) && !(t > 2.7 && t < 4.95 && Math.abs(lat) < 0.42))
   const about = new Quaternion()
   const Y = new Vector3(0, 1, 0)
   const n = new Vector3()
   const level = new Quaternion()
   return {
-    update(p: number, R: number, time: number, eye: Vector3) {
+    /** Models one more thing that lies ahead, nearest first, and hands it back. Null when all is built; with `due`, all that stands at p. */
+    prepare(p: number, due = false) {
+      // The boys, when their file has come after the building was made.
+      if (vidya && !boys && studentsHere()) { fill(); return planet }
+      const passed = (it: Item) => (it.until > p ? 0 : 1)
+      for (const it of items.filter((o) => !o.object && (!due || (o.from < p + 0.004 && o.until > p))).sort((a, b) => passed(a) - passed(b) || a.from - b.from)) {
+        const object = build(it)
+        if (!object) continue
+        object.visible = false
+        return object
+      }
+      return null
+    },
+    /** With `patient`, what is not built yet is left out and counted; otherwise it is built on the spot. */
+    update(p: number, R: number, time: number, eye: Vector3, patient = false) {
+      let missing = 0
       plants.update(p, R, eye, time)
       const day = light.sun.value.r + light.sun.value.g
       const night = 1 - 0.75 * smooth(0.5, 2.6, day)
       bulbs.color.setHex(0xffc56b).multiplyScalar(night * (0.96 + 0.04 * Math.sin(time * 3)))
+      running.value = time
       panes.color.setHex(0x26343c).lerp(warm, clamp((night - 0.25) / 0.75))
       for (const it of items) {
         const k = smooth(it.from, it.from + 0.006, p) * (1 - smooth(it.until - 0.007, it.until, p))
-        it.object.visible = k > 0.001
-        if (!it.object.visible) continue
+        if (k <= 0.001) { if (it.object) it.object.visible = false; continue }
+        if (!it.object && patient) { missing++; continue }
+        const object = it.object ?? build(it)
+        if (!object) continue
+        object.visible = true
         const T = it.T + (it.walk?.(p) ?? 0)
         const f = frame(T, it.off / R)
         const h = it.off ? heightAt(normalAt(T, it.off / R, n)) : 0
-        it.object.position.copy(f.up).multiplyScalar(R * (1 + h) - (1 - k) * 1.2)
+        object.position.copy(f.up).multiplyScalar(R * (1 + h) - (1 - k) * 1.2)
         // Small worlds lean their houses a long way over; `stand` brings some back towards upright.
-        it.object.quaternion.copy(f.quaternion)
-        if (it.stand) it.object.quaternion.slerp(level.copy(frame(T).quaternion), it.stand)
-        it.object.quaternion.multiply(about.setFromAxisAngle(Y, it.yaw + (it.spin?.(p) ?? 0)))
-        it.object.scale.setScalar(lerp(0.2, 1, k) * it.size)
+        object.quaternion.copy(f.quaternion)
+        if (it.stand) object.quaternion.slerp(level.copy(frame(T).quaternion), it.stand)
+        object.quaternion.multiply(about.setFromAxisAngle(Y, it.yaw + (it.spin?.(p) ?? 0)))
+        object.scale.setScalar(lerp(0.2, 1, k) * it.size)
+        it.act?.(p, time)
       }
+      if (vidya?.visible) { fill(); rooms().update(p, time) }
+      boys?.update(p, R, time)
       flat.scale.setScalar(R)
       drawing.mesh.visible = p > 0.79 && p < 0.9
       drawing.drawn.value = clamp((theta(p) - LAP3 + 0.55 - 2.42) / 0.88, 0, 1.05)
-      for (const f of forks) f.visible = p > 0.46 && p < 0.6
+      for (const f of forks) f.visible = p > 0.487 && p < 0.6
+      return missing
     },
   }
 }

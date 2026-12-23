@@ -6,7 +6,9 @@ import { clamp, lerp, smooth } from './track'
 
 /** The whole life on one dial: 0 small boy, 1 school, 2 now. */
 export const lifeAt = (a: number): Life & { training: number; big: number } => ({
-  age: a, hair: a < 1 ? a : 1 + smooth(1.46, 2, a), beard: smooth(1.6, 2, a), outfit: smooth(0.64, 0.86, a) + smooth(1.12, 1.3, a) + smooth(1.5, 1.76, a), training: 1 - smooth(0.18, 0.3, a),
+  age: a, hair: smooth(0.64, 0.86, a) + smooth(1.5, 1.76, a), beard: smooth(1.6, 2, a), outfit: smooth(0.64, 0.86, a) + smooth(1.12, 1.3, a) + smooth(1.5, 1.76, a), training: 1 - smooth(0.18, 0.3, a),
+  // Heavy from class 10; all of it goes in the leap between school and college.
+  stout: smooth(1, 1.06, a) * (1 - smooth(1.44, 1.86, a)), trained: smooth(1.6, 1.96, a),
   // The small bicycle lasts until he leaves home; the uniform comes after.
   big: clamp((a - 0.42) / 0.2),
 })
@@ -40,7 +42,7 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
   fill.position.set(3.4, 3.2, -4)
   scene.add(sun, fill, new HemisphereLight(0xdfe9f5, 0xb79468, 1.05))
   const camera = new PerspectiveCamera(28, 1, 0.1, 60)
-  let near = 0, rolled = 0, then = 0
+  let near = 0, rolled = 0, then = 0, away = 4.9
   return {
     rider,
     draw(age: number, turn: number, time: number, close = near, act: number | null = null) {
@@ -58,15 +60,17 @@ export async function createStudio(canvas: HTMLCanvasElement, base: string) {
       stand.rotation.y = turn
       const s = rider.size(life.age)
       const y = lerp(0.9, 1.62 * s + 0.03, close)
-      camera.position.set(0, lerp(1.15, 1.60 * s, close), lerp(4.9, 1.62, close))
+      camera.position.set(0, lerp(1.15, 1.60 * s, close), lerp(away, 1.62, close))
       camera.lookAt(new Vector3(0, y, 0))
       renderer.render(scene, camera)
     },
     zoom: (v: number) => (near = v),
-    resize(w: number, h: number, ratio: number) {
+    /** `lift` raises the picture by that many pixels, clear of the panel below. */
+    resize(w: number, h: number, ratio: number, lift = 0) {
       renderer.setPixelRatio(ratio)
       renderer.setSize(w, h, false)
       camera.aspect = w / h
+      if (lift) { camera.setViewOffset(w, h, 0, lift, w, h); away = 5.8 }
       camera.updateProjectionMatrix()
     },
   }

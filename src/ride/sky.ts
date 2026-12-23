@@ -26,13 +26,17 @@ const script: Row[] = [
   { p: 0.314, top: 0x47407a, low: 0xee7d4b, sun: 0xff8d4e, power: 2.4, sky: 0x5a5486, ground: 0x43262a, az: -1.2, el: 0.17, stars: 0.2, cloud: 0.8 },
   { p: 0.32, top: 0x0a0d22, low: 0x2a2540, sun: 0xdfe6ff, power: 0, sky: 0x2c3158, ground: 0x17131d, az: -1.25, el: 0.12, stars: 1, cloud: 0.1 },
   { p: 0.3205, top: 0x0a0d22, low: 0x2a2540, sun: 0xdfe6ff, power: 0, sky: 0x2c3158, ground: 0x17131d, az: 0.8, el: 0.35, stars: 1, cloud: 0.1 },
-  { p: 0.332, top: 0x05060f, low: 0x14142a, sun: 0xe6ebff, power: 2.0, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.38, stars: 1, cloud: 0 },
-  { p: 0.374, top: 0x05060f, low: 0x101224, sun: 0xe6ebff, power: 2.3, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.38, stars: 1, cloud: 0 },
-  { p: 0.39, top: 0xd8c6a2, low: 0xf1e4c8, sun: 0xffe9c8, power: 2.7, sky: 0xb7a98c, ground: 0x7a6444, az: 0.5, el: 0.75, stars: 0, cloud: 0 },
-  { p: 0.407, top: 0xd8c6a2, low: 0xf1e4c8, sun: 0xffe9c8, power: 2.7, sky: 0xb7a98c, ground: 0x7a6444, az: 0.5, el: 0.75, stars: 0, cloud: 0 },
-  { p: 0.422, top: 0xd9953f, low: 0xffe0a0, sun: 0xffd089, power: 3.2, sky: 0xb99a72, ground: 0x6b4a2a, az: -0.7, el: 0.34, stars: 0, cloud: 0.5 },
-  { p: 0.476, top: 0xc98a42, low: 0xffdc9c, sun: 0xffca80, power: 3.1, sky: 0xb0926c, ground: 0x654628, az: -0.8, el: 0.28, stars: 0, cloud: 0.6 },
-  { p: 0.496, top: 0x59646c, low: 0x8f989a, sun: 0xc9d0d4, power: 1.0, sky: 0x6b777f, ground: 0x3d3a36, az: -0.8, el: 0.4, stars: 0, cloud: 1 },
+  { p: 0.331, top: 0x0a0d22, low: 0x2a2540, sun: 0xffd089, power: 0, sky: 0x2c3158, ground: 0x17131d, az: -0.7, el: 0.2, stars: 0.9, cloud: 0.1 },
+  { p: 0.346, top: 0xd9953f, low: 0xffe0a0, sun: 0xffd089, power: 3.2, sky: 0xb99a72, ground: 0x6b4a2a, az: -0.7, el: 0.34, stars: 0, cloud: 0.5 },
+  { p: 0.392, top: 0xc98a42, low: 0xffdc9c, sun: 0xffca80, power: 3.1, sky: 0xb0926c, ground: 0x654628, az: -0.8, el: 0.28, stars: 0, cloud: 0.6 },
+  { p: 0.403, top: 0x2b2f57, low: 0xc0744a, sun: 0xff8d4e, power: 1.2, sky: 0x4a4a78, ground: 0x43262a, az: -0.9, el: 0.12, stars: 0.4, cloud: 0.4 },
+  { p: 0.4095, top: 0x070814, low: 0x1c1a34, sun: 0xe6ebff, power: 0, sky: 0x232a4a, ground: 0x0d0d16, az: -0.95, el: 0.1, stars: 1, cloud: 0 },
+  { p: 0.41, top: 0x070814, low: 0x1c1a34, sun: 0xe6ebff, power: 0, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.36, stars: 1, cloud: 0 },
+  { p: 0.42, top: 0x05060f, low: 0x14142a, sun: 0xe6ebff, power: 2.0, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.38, stars: 1, cloud: 0 },
+  { p: 0.446, top: 0x05060f, low: 0x101224, sun: 0xe6ebff, power: 2.3, sky: 0x232a4a, ground: 0x0d0d16, az: 0.8, el: 0.38, stars: 1, cloud: 0 },
+  { p: 0.459, top: 0xd8c6a2, low: 0xf1e4c8, sun: 0xffe9c8, power: 2.7, sky: 0xb7a98c, ground: 0x7a6444, az: 0.5, el: 0.75, stars: 0, cloud: 0 },
+  { p: 0.48, top: 0xd8c6a2, low: 0xf1e4c8, sun: 0xffe9c8, power: 2.7, sky: 0xb7a98c, ground: 0x7a6444, az: 0.5, el: 0.75, stars: 0, cloud: 0 },
+  { p: 0.499, top: 0x59646c, low: 0x8f989a, sun: 0xc9d0d4, power: 1.0, sky: 0x6b777f, ground: 0x3d3a36, az: -0.8, el: 0.4, stars: 0, cloud: 1 },
   { p: 0.516, top: 0x0f131d, low: 0x262c38, sun: 0x9fb0d8, power: 0.4, sky: 0x2f3850, ground: 0x16151a, az: -0.7, el: 0.6, stars: 0.1, cloud: 0.4 },
   { p: 0.575, top: 0x141926, low: 0x2f3340, sun: 0x9fb0d8, power: 0.45, sky: 0x343d55, ground: 0x18171c, az: -0.4, el: 0.6, stars: 0.1, cloud: 0.4 },
   { p: 0.6, top: 0x1f2a40, low: 0x5a4a52, sun: 0xffb070, power: 0.8, sky: 0x44506e, ground: 0x2a2228, az: 0.9, el: 0.12, stars: 0.1, cloud: 0.7 },
@@ -98,10 +102,10 @@ export function createSky() {
   const sg = new BufferGeometry()
   sg.setAttribute('position', new BufferAttribute(at, 3))
   sg.setAttribute('size', new BufferAttribute(size, 1))
-  const starUniforms = { alpha: { value: 1 }, ratio: { value: 1 } }
+  const starUniforms = { alpha: { value: 1 }, ratio: { value: 1 }, time: { value: 0 } }
   const stars = new Points(sg, new ShaderMaterial({
     uniforms: starUniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute float size; uniform float ratio; varying float vS; void main(){ vS=size; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_PointSize = size * ratio * 1.25; }`,
+    vertexShader: `attribute float size; uniform float ratio, time; varying float vS; void main(){ float k = fract(position.x * 3.7 + position.y * 1.3), a = sin(time * (1.1 + 2.3 * k) + k * 40.) * sin(time * (.7 + k) + k * 90.); vS = size * (1. + .75 * a) + .5 * a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_PointSize = size * ratio * 1.25 * (1. + .22 * a); }`,
     fragmentShader: `uniform float alpha; varying float vS; void main(){ gl_FragColor = vec4(vec3(1.,.97,.9), alpha * (.35 + .25 * vS)); }`,
   }))
   stars.renderOrder = -1
@@ -161,6 +165,8 @@ export function createSky() {
   const mix = (out: Color, a: number, b: number, t: number) => out.copy(A.set(a)).lerp(B.set(b), t)
   return {
     group,
+    /** For the storm, which lights the clouds up for a moment. */
+    air: uniforms, cloud: cloudUniforms,
     setRatio: (r: number) => (starUniforms.ratio.value = r),
     update(p: number, time: number) {
       let i = 0
@@ -180,6 +186,7 @@ export function createSky() {
       mix(light.ground.value, a.ground, b.ground, t).multiplyScalar(3.2)
       light.haze.value.copy(uniforms.low.value)
       starUniforms.alpha.value = l(a.stars, b.stars)
+      starUniforms.time.value = time
       stars.visible = starUniforms.alpha.value > 0.01
       const cloud = l(a.cloud, b.cloud)
       cloudUniforms.alpha.value = clamp((cloud - 0.15) / 0.5)
@@ -189,9 +196,9 @@ export function createSky() {
       cloudMesh.rotation.y = time * 0.004 + p * 2.2
       stars.rotation.x = p * 1.5
       // Overhead at the start; later it comes down out of the night to meet the road.
-      const down = smooth(0.327, 0.352, p)
+      const down = smooth(0.401, 0.425, p)
       const early = p < 0.09
-      moon.visible = early || (p > 0.32 && p < 0.353)
+      moon.visible = early || (p > 0.396 && p < 0.426)
       if (early) moon.position.set(-35.5, 3.4 + smooth(0.045, 0.085, p) * 50, -44)
       else moon.position.set(lerp(-9, 0, down), lerp(20, -15, down), lerp(-64, -26, down))
       moon.scale.setScalar(early ? 4.6 : lerp(6, 13, down))

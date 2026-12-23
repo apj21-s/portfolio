@@ -1,0 +1,302 @@
+---
+// The hem of a lal paar sari along the bottom of the window, with the ride on it as a race track: a flag for every achievement,
+// and beyond the last one a long road that is still open. Scrolling weaves the cloth behind him.
+import { cyclist } from '../data/motifs'
+interface Props { scenes: { still: string; lines: { from: number; to: number }[] }[] }
+const { scenes } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+/** What each stretch is called, by the picture of its scene. Those with a flag are the achievements; only they stand on the track. */
+const names: Record<string, [string, 'flag'?]> = {
+  world: ['Bengal'],
+  gate: ['Narendrapur, Class 5', 'flag'],
+  pillars: ['School days'],
+  ninth: ['9th rank, 2023', 'flag'],
+  scholar: ['JBNSTS Junior Scholar', 'flag'],
+  moon: ['Chandrayaan-2 model', 'flag'],
+  rain: ['Before college'],
+  leap: ['2025'],
+  campus: ['IIIT Hyderabad', 'flag'],
+  'mock-portal': ['AceIIIT', 'flag'],
+  street: ['Freelance projects', 'flag'],
+  puja: ['Festival website', 'flag'],
+  on: ['Still learning'],
+}
+/** How far along the strip the ride so far reaches, in per cent. The rest is the open road. */
+const FIRST = 2, TODAY = 64
+// A stretch starts halfway between the last line of one scene and the first line of the next. A jump lands in the middle of its first line.
+const stops = [
+  { id: 'ride', start: 0, at: 0, name: 'Start', flag: false },
+  ...scenes.map((s, i) => {
+    const [name, flag] = names[s.still]
+    const before = i ? scenes[i - 1].lines.at(-1)!.to : 0.062
+    const { from, to } = s.lines[0]
+    return { id: `ch-${s.still}`, start: +((before + from) / 2).toFixed(4), at: to >= 1 ? 1 : +((from + to) / 2).toFixed(4), name, flag: !!flag }
+  }),
+].map((s, i, all) => ({ ...s, x: +(FIRST + (TODAY - FIRST) * (0.35 * (i / all.length) + 0.65 * s.start)).toFixed(2) }))
+const marks = stops.map((s, i) => ({ ...s, i })).filter((s) => s.flag || s.i === 0)
+/** Chequered cloth, threads of three. */
+const chequer = (w: number, h: number, odd = 0) => Array.from({ length: w * h }, (_, k) => [k % w, Math.floor(k / w)]).filter(([x, y]) => (x + y) % 2 === odd).map(([x, y]) => `M${x * 3} ${y * 3}h3v3h-3z`).join('')
+---
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="flag" viewBox="0 0 14 24"><path class="pole" d="M0 0h1v24h-1z" /><g class="flown"><path class="ground" d="M1 1h12v9h-12z" /><path transform="translate(1 1)" d={chequer(4, 3)} /></g></symbol>
+</svg>
+<nav class="hem" id="hem" aria-label="Main" data-stops={JSON.stringify(stops)} data-today={TODAY}>
+  <div class="pages">
+    <a href={`${base}work/`}>Work</a>
+    <a href={`${base}about/`}>About</a>
+    <a href={`${base}arkaprava-jana-resume.pdf`}>Resume</a>
+  </div>
+  <div class="route">
+    <button type="button" class="open" popovertarget="stops">Achievements</button>
+    <div class="loom" aria-hidden="true">
+      <div class="cloth"></div>
+      <svg class="ahead" style={`left:${TODAY}%;width:${100 - TODAY}%`} viewBox="0 0 100 34" preserveAspectRatio="none">
+        <path d="M0 28.5H100M10 28.5C24 28.5 26 17.5 42 17.5H100M34 17.5C46 17.5 48 6.5 62 6.5H100" />
+      </svg>
+      <i class="road" style={`width:${TODAY}%`}></i>
+      <i class="ridden"></i>
+      <svg class="line" style={`left:${FIRST}%`} viewBox="0 0 6 24"><path class="ground" d="M0 0h6v24h-6z" /><path d={chequer(2, 8)} /></svg>
+      {marks.slice(1).map((s) => (
+        <svg class="flag" data-i={s.i} style={`left:${s.x}%`} viewBox="0 0 14 24"><path class="pole" d="M0 0h1v24h-1z" /><g class="flown"><path class="ground" d="M1 1h12v9h-12z" /><path transform="translate(1 1)" d={chequer(4, 3)} /></g></svg>
+      ))}
+      <svg class="rider" viewBox="0 0 24 21">{cyclist.map((c) => <g><path d={c.body} /><path class="scarf" d={c.scarf} /></g>)}</svg>
+    </div>
+    <ol id="stops" popover aria-label="Achievements">
+      {marks.map((s) => (
+        <li style={`left:${s.x}%`}><a href={`#${s.id}`} data-i={s.i}><svg aria-hidden="true" viewBox="0 0 14 24"><use href="#flag" /></svg><span>{s.name}</span></a></li>
+      ))}
+    </ol>
+  </div>
+  <p class="now" aria-hidden="true"></p>
+  <div class="controls">
+    <button type="button" id="play" hidden>Play</button>
+    <button type="button" id="motion" hidden>Motion off</button>
+  </div>
+</nav>
+
+<style>
+  .hem {
+    --thread: #fff1dc; --deep: #43070f; --gold: #f4b942; --cell: 1.5px; --tall: 34px;
+    /* Ribs of the cloth with a few thicker threads, as handloom has; then a cream line along each edge. */
+    --ribs:
+      repeating-linear-gradient(90deg, transparent 0 26px, rgb(255 190 170 / 0.12) 26px 27px), repeating-linear-gradient(90deg, transparent 0 35px, rgb(40 0 8 / 0.16) 35px 36px),
+      repeating-linear-gradient(90deg, rgb(40 0 8 / 0.2) 0 1px, transparent 1px 2px), var(--red);
+    --cloth: linear-gradient(var(--thread) 0 0) 0 1px / 100% 1px no-repeat, linear-gradient(var(--thread) 0 0) 0 calc(100% - 2px) / 100% 1px no-repeat, var(--ribs);
+    /* The stepped temple edge of a Bengal border. */
+    --temple: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8' shape-rendering='crispEdges'%3E%3Cpath d='M6 0h4v2h2v2h2v2h2v2h-16v-2h2v-2h2v-2h2z'/%3E%3C/svg%3E") 0 0 / 8px 4px repeat-x;
+    position: fixed; z-index: 10; inset: auto 0 0; height: var(--tall);
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
+    color: var(--thread); font-size: 0.92rem; font-weight: 500; line-height: 1.2;
+  }
+  .pages, .now, .controls { background: var(--cloth); }
+  :is(.pages, .now, .controls, .cloth)::before { content: ''; position: absolute; inset: -4px 0 auto; height: 4px; background: var(--red); mask: var(--temple); }
+  .pages, .now, .controls { position: relative; }
+  .pages, .controls { display: flex; }
+  .controls { min-width: 12.5rem; padding-right: 0.5rem; justify-content: flex-end; }
+  .pages a, .controls button { font: inherit; display: flex; align-items: center; gap: 0.45rem; padding: 0 0.75rem; border: 0; background: none; color: inherit; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .controls [hidden] { display: none; }
+  .pages { min-width: 222px; padding-left: 0.5rem; }
+  .pages a:hover, .controls button:hover { text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+  .hem :focus-visible { outline: 2px solid var(--thread); outline-offset: -5px; }
+  #play::before { content: ''; width: 0.5rem; height: 0.6rem; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  #play[data-on]::before { clip-path: polygon(0 0, 34% 0, 34% 100%, 66% 100%, 66% 0, 100% 0, 100% 100%, 0 100%); }
+  .now { width: 180px; padding-left: 1rem; display: flex; align-items: center; font-weight: 550; white-space: nowrap; }
+
+  .route { position: relative; }
+  /* Not woven yet: loose threads. */
+  .loom { position: absolute; inset: 0; background: repeating-linear-gradient(#7a1420 0 1px, var(--deep) 1px 3px); }
+  .cloth { position: absolute; inset: 0; background: var(--cloth); clip-path: inset(-4px 100% 0 0); }
+  .loom svg { position: absolute; fill: currentColor; shape-rendering: crispEdges; }
+  /* The road: a full thread where he has been, a broken one up to today, and after that paths nobody has chosen yet. */
+  .road, .ridden { position: absolute; left: 0; bottom: 5px; height: 1px; }
+  .road { background: repeating-linear-gradient(90deg, #d39c96 0 4px, transparent 4px 8px); }
+  .ridden { width: 100%; background: var(--thread); transform-origin: left; scale: 0 1; }
+  .loom .ahead { top: 0; height: 100%; fill: none; stroke: #d39c96; stroke-width: 1px; stroke-dasharray: 4 4; shape-rendering: auto; mask: linear-gradient(90deg, #000 60%, transparent); }
+  .ahead path { vector-effect: non-scaling-stroke; }
+  .loom .flag { bottom: 5px; width: 14px; height: 24px; overflow: visible; }
+  .loom .line { bottom: 5px; width: 6px; height: 24px; margin-left: -3px; }
+  .ground { fill: var(--deep); }
+  .pole { opacity: 0.75; }
+  /* A flag waits halfway down its pole and goes up as he passes. */
+  .flag { color: #d39c96; }
+  .flag .flown { transform: translateY(10px); opacity: 0.8; transition: transform 0.45s cubic-bezier(0.3, 1.7, 0.6, 1); }
+  .flag.up { color: var(--thread); }
+  .flag.up .flown { transform: none; opacity: 1; }
+  .flag.last { color: var(--gold); }
+  .loom .rider { left: -12px; bottom: 6px; width: 24px; height: 21px; }
+  .rider path { stroke: var(--deep); stroke-width: 2px; paint-order: stroke; stroke-linejoin: round; }
+  .rider .scarf { fill: var(--gold); }
+  .rider g + g, .rider.other g { display: none; }
+  .rider.other g + g { display: inline; }
+
+  .open { display: none; }
+  #stops { position: absolute; inset: 0; display: block; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
+  #stops li { position: absolute; top: -4px; bottom: 0; width: 28px; margin-left: -10px; display: flex; }
+  #stops a { position: relative; flex: 1; text-decoration: none; color: inherit; }
+  #stops svg { display: none; fill: currentColor; shape-rendering: crispEdges; }
+  #stops span { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; padding: 0.55rem 0.7rem 0.3rem; background: var(--red); mask: var(--temple), linear-gradient(#000 0 0) 0 4px / 100% 100% no-repeat; font-size: 0.88rem; white-space: nowrap; opacity: 0; pointer-events: none; }
+  #stops a:is(:hover, :focus-visible) span { opacity: 1; }
+  #stops a:hover { box-shadow: inset 0 -2px var(--thread); }
+
+  @media (max-width: 75rem) { .now { display: none; } }
+  /* Too narrow to aim at single pictures: the whole strip opens the list of names. */
+  @media (max-width: 60rem) {
+    .loom { right: 26px; pointer-events: none; }
+    /* Finer flags where they stand closer together. */
+    .loom .flag { width: 9.33px; height: 16px; border-left: 1px solid; }
+    .flag .pole { display: none; }
+    .route { background: var(--cloth); }
+    .route::before { content: ''; position: absolute; inset: -4px 0 auto auto; width: 26px; height: 4px; background: var(--red); mask: var(--temple); }
+    .open { display: block; position: absolute; z-index: 1; inset: -10px 0 0; width: 100%; background: none; border: 0; font-size: 0; color: inherit; cursor: pointer; }
+    .hem .open:focus-visible { outline-offset: -2px; }
+    .open::after { content: ''; position: absolute; right: 9px; bottom: 14px; width: 8px; height: 4px; background: currentColor; mask: var(--temple); }
+    #stops:not(:popover-open) { display: none; }
+    #stops { position: fixed; inset: auto 0 var(--tall); display: grid; grid: repeat(5, 44px) / auto-flow 1fr; max-height: calc(100dvh - 100px); overflow: auto; padding: 14px 0 6px; background: var(--ribs); color: var(--thread); mask: var(--temple), linear-gradient(#000 0 0) 0 4px / 100% 100% no-repeat; }
+    #stops li { position: static; width: auto; margin: 0; }
+    #stops a { display: flex; align-items: center; gap: 1rem; padding-inline: 1.2rem; }
+    #stops svg { display: block; width: 14px; height: 24px; }
+    #stops span { position: static; translate: none; opacity: 1; padding: 0; background: none; mask: none; }
+    #stops [aria-current]::after { content: ''; margin-left: auto; width: 24px; height: 9px; background: var(--gold); clip-path: polygon(0 50%, 25% 8%, 50% 0, 75% 8%, 100% 50%, 75% 92%, 50% 100%, 25% 92%); }
+  }
+  @media (max-width: 46rem) {
+    .hem { height: auto; display: flex; flex-wrap: wrap; }
+    .route { order: -1; flex: 1 0 100%; height: var(--tall); }
+    .hem::after { content: ''; position: absolute; z-index: -1; inset: var(--tall) 0 0; background: var(--cloth); }
+    /* Links and buttons share one row: what room is left is dealt out equally, and the words get smaller before they touch. */
+    .pages, .controls { display: contents; }
+    .pages::before, .controls::before { display: none; }
+    .pages a, .controls button { flex: auto; justify-content: center; height: 44px; padding: 0; font-size: min(0.95rem, 4.75vw); }
+    /* The buttons keep their place while the page starts, so the links do not move when they appear. */
+    :global([data-ride='on']) .controls [hidden] { display: flex; visibility: hidden; }
+    #stops { bottom: 78px; grid: auto-flow 44px / 1fr; }
+  }
+  /* Room under the last picture when the page is plain. */
+  :global([data-ride='off'] body) { padding-bottom: 6rem; }
+  @supports not selector(:popover-open) { @media (max-width: 60rem) { .open, #stops { display: none; } } }
+  /* Nothing to weave it without scripts, so it is shown finished. */
+  @media (scripting: none) { .cloth { clip-path: none; } .flag .flown { transform: none; } .rider { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .flag .flown { transition: none; } }
+  @media print { .hem { display: none; } }
+</style>
+
+<script>
+  const root = document.documentElement
+  const track = document.getElementById('ride')!
+  const hem = document.getElementById('hem')!
+  const loom = hem.querySelector<HTMLElement>('.loom')!
+  const cloth = hem.querySelector<HTMLElement>('.cloth')!
+  const ridden = hem.querySelector<HTMLElement>('.ridden')!
+  const rider = hem.querySelector<SVGElement>('.rider')!
+  const flags = [...hem.querySelectorAll<SVGElement>('.flag')]
+  const now = hem.querySelector<HTMLElement>('.now')!
+  const list = document.getElementById('stops')!
+  const links = [...list.querySelectorAll('a')]
+  const stops = (JSON.parse(hem.dataset.stops!) as { id: string; start: number; at: number; name: string; x: number }[]).map((s) => ({ ...s, section: document.getElementById(s.id)! }))
+  const today = +hem.dataset.today!
+  const riding = () => root.dataset.ride === 'on'
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+
+  /** Where the reader is, counted in stretches: 3.5 is halfway through the fourth. */
+  function place() {
+    const box = track.getBoundingClientRect()
+    const p = Math.max(0, Math.min(1, -box.top / (box.height - innerHeight)))
+    // As plain pages, the stretch is read off at a line that sinks from the top of the window to the bottom.
+    const marks = riding() ? stops.map((s) => s.start) : stops.map((s) => s.section.getBoundingClientRect().top)
+    const x = riding() ? p : p * innerHeight
+    const end = riding() ? 1 : box.bottom
+    let i = stops.length - 1
+    while (i > 0 && marks[i] > x) i--
+    return i + Math.max(0, Math.min(1, (x - marks[i]) / ((marks[i + 1] ?? end) - marks[i])))
+  }
+
+  let shown = -1
+  let chapter = -1
+  let busy = false
+  let last = 0
+  function draw(time: number) {
+    const goal = place()
+    shown = shown < 0 || still.matches || Math.abs(goal - shown) < 0.004 ? goal : shown + (goal - shown) * (1 - Math.exp(-Math.max(0, time - last) / 90))
+    last = time
+    const width = loom.clientWidth
+    const i = Math.min(stops.length - 1, Math.floor(shown))
+    const from = stops[i].x, to = stops[i + 1]?.x ?? today
+    // Whole threads only, so the edge of the cloth stays crisp.
+    const front = Math.round(((from + (to - from) * Math.min(1, shown - i)) / 100) * width)
+    cloth.style.clipPath = `inset(-4px ${width - front}px 0 0)`
+    ridden.style.scale = `${front / width} 1`
+    rider.style.transform = `translateX(${front}px)`
+    rider.classList.toggle('other', Math.floor(front / 5) % 2 === 1)
+    if (i !== chapter) {
+      const passed = flags.filter((f) => +f.dataset.i! <= i)
+      for (const f of flags) { f.classList.toggle('up', passed.includes(f)); f.classList.toggle('last', f === passed.at(-1)) }
+      for (const a of links) a.toggleAttribute('aria-current', false)
+      links.findLast((a) => +a.dataset.i! <= i)?.setAttribute('aria-current', 'step')
+      now.textContent = stops[i].name
+      chapter = i
+    }
+    busy = shown !== goal
+    if (busy) requestAnimationFrame(draw)
+  }
+  const wake = () => {
+    if (busy) return
+    busy = true
+    last = performance.now() - 16
+    requestAnimationFrame(draw)
+  }
+  addEventListener('scroll', wake, { passive: true })
+  new ResizeObserver(wake).observe(loom)
+  new MutationObserver(wake).observe(root, { attributeFilter: ['data-ride'] })
+  wake()
+
+  // A jump is a film dissolve: the last picture melts into the new place while he rides the last few metres in.
+  let trip = 0
+  const cancel = () => trip++
+  for (const e of ['wheel', 'touchstart', 'keydown'] as const) addEventListener(e, cancel, { passive: true })
+  function travel(at: number, picture?: string) {
+    const canvas = document.getElementById('scene') as HTMLCanvasElement
+    const mine = ++trip
+    const top = (p: number) => scrollTo({ top: track.offsetTop + p * (track.offsetHeight - innerHeight), behavior: 'instant' })
+    // This runs after the ride has drawn its frame, while the picture can still be copied.
+    requestAnimationFrame(() => {
+      const cover = document.createElement('div')
+      cover.style.cssText = 'position:absolute;inset:0'
+      const lay = <T extends HTMLElement>(el: T) => { el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover'; cover.append(el); return el }
+      const old = lay(document.createElement('canvas'))
+      old.width = canvas.width
+      old.height = canvas.height
+      old.getContext('2d')!.drawImage(canvas, 0, 0)
+      canvas.after(cover)
+      document.getElementById('film')!.animate({ opacity: [0, 0, 1] }, { duration: 900 })
+      dispatchEvent(new Event('ride:cut'))
+      const run = still.matches ? 0 : Math.min(at, 0.012)
+      top(at - run)
+      // A place that has not been built yet takes a moment. Its picture stands in for it.
+      const late = setTimeout(() => {
+        if (!picture) return
+        const img = lay(new Image())
+        img.style.opacity = '0'
+        img.src = picture
+        img.decode().then(() => img.animate({ opacity: [0, 1] }, { duration: 500, easing: 'ease-in-out', fill: 'forwards' }), () => {})
+      }, 120)
+      addEventListener('ride:drawn', () => {
+        clearTimeout(late)
+        cover.animate({ opacity: [1, 0] }, { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => cover.remove()
+        const begin = performance.now()
+        const roll = (t: number) => {
+          if (mine !== trip || document.getElementById('play')!.hasAttribute('data-on')) return
+          const k = Math.max(0, Math.min(1, (t - begin) / 1600))
+          top(at - run * (1 - k) ** 3)
+          if (k < 1) requestAnimationFrame(roll)
+        }
+        if (run) requestAnimationFrame(roll)
+      }, { once: true })
+    })
+  }
+  for (const a of links) a.addEventListener('click', (e) => {
+    if (list.matches(':popover-open')) list.hidePopover()
+    if (!riding()) return
+    e.preventDefault()
+    const s = stops[+a.dataset.i!]
+    travel(s.at, s.section.querySelector<HTMLImageElement>('.still')?.src)
+  })
+</script>

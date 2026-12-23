@@ -1,26 +1,118 @@
 ---
 import Base from '../layouts/Base.astro'
+import Picture from '../components/Picture.astro'
 import { email } from '../data/projects'
+import { stops } from '../data/road'
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const set = (name: string) => `image-set(url("${base}places/${name}.avif") type("image/avif"), url("${base}places/${name}.webp") type("image/webp"))`
+const ages = [
+  { x: 0.098, name: 'Early childhood', text: 'I grew up in Bengal.', p: stops.childhood.p },
+  { x: 0.2626, name: 'Class 5 to 10', text: 'Ramakrishna Mission Vidyalaya, Narendrapur, a residential school. Ranked 9th in West Bengal in the Madhyamik examination, 2023.', p: stops.school.p },
+  { x: 0, own: 'moon', name: 'Class 11 and 12', text: 'Junior Scholar, Jagadis Bose National Science Talent Search (JBNSTS). Led a team that built a Chandrayaan\u2060-\u20602 mission model with a Bluetooth-controlled rover. Completed Class 12 in 2025.', p: stops.moon.p },
+  { x: 0.592, name: 'Since 2025', text: 'Dual degree student at IIIT Hyderabad since 2025. Development lead at AceIIIT and freelance web developer.', p: 0.705 },
+]
 ---
-<Base title="About | Arkaprava Jana" description="Arkaprava Jana studies computer science and natural science at IIIT Hyderabad.">
-  <main id="main" class="wrap study">
-    <h1>About</h1>
-    <p class="lede">I study computer science and natural science at IIIT Hyderabad, and I build web products and the systems under them.</p>
-    <section><h2>Now</h2><div>
-      <p>B.Tech in Computer Science and MS in Natural Science, expected May 2030. I lead development of the AceIIIT mock portal and take freelance web work.</p>
-    </div></section>
-    <section><h2>Before</h2><div>
-      <p>I went to school at Ramakrishna Mission Vidyalaya, Narendrapur, finishing in 2025. There I led a team that built a hardware simulation of the Chandrayaan-2 mission with a Bluetooth-controlled rover.</p>
-      <p>I placed 9th in West Bengal in the Madhyamik examination, and was selected as a Junior Scholar by the Jagadis Bose National Science Talent Search.</p>
-    </div></section>
-    <section><h2>Tools</h2><div>
-      <p>Python, C, JavaScript and SQL. React and Next.js on the front, Node.js and FastAPI behind, PostgreSQL and MongoDB underneath. NumPy, Pandas and scikit-learn for data.</p>
-    </div></section>
-    <section><h2>Contact</h2><div>
-      <p>Write to <a href={`mailto:${email}`}>{email}</a>. I am also on <a href="https://github.com/apj21-s">GitHub</a> and <a href="https://linkedin.com/in/arkaprava-jana">LinkedIn</a>.</p>
-    </div></section>
-    <section><h2>Credits</h2><div>
-      <p>The bicycle on the home page is <a href="https://vinish.dev/free-3d-models/">City Bike by vinish.dev</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and repainted. Plants and ground come from Poly Haven, the rider from MakeHuman, and the Earth from NASA. The <a href="https://github.com/apj21-s/portfolio/blob/main/CREDITS.md">full list</a> is in the source.</p>
-    </div></section>
+<Base title="About | Arkaprava Jana" description="Arkaprava Jana studies computer science and computational natural sciences at IIIT Hyderabad." image="places/share-about.jpg" place="home" motif="hut">
+  <main id="main">
+    <div class="arrive home">
+      <Picture name="home" width={1920} height={900} first alt="A cartoon of Arkaprava on a bicycle in front of a small house with a tiled roof, waving." />
+      <div class="over" aria-hidden="true"><i class="hand" style={`--strip:${set('home-wave')}`}></i></div>
+      <div class="wrap words">
+        <h1>Arkaprava Jana</h1>
+        <p class="line">I study computer science and computational natural sciences at IIIT Hyderabad, and I build web applications and their backend systems.</p>
+        <p class="reach"><a href={`mailto:${email}`}>{email}</a><a href={`${base}arkaprava-jana-resume.pdf`}>Resume</a></p>
+      </div>
+    </div>
+
+    <div class="wrap now">
+      <section><h2>Education</h2><p class="big">B.Tech in Computer Science and MS by Research in Computational Natural Sciences. Five-year dual degree at IIIT Hyderabad, expected May 2030.</p></section>
+      <section><h2>Experience</h2><p class="big">I lead development of the <a href={`${base}work/mock-portal/`}>AceIIIT mock portal</a> and take on freelance web projects, including <a href={`${base}work/artora/`}>Artora by June</a>.</p></section>
+    </div>
+
+    <section class="wrap" aria-labelledby="far">
+      <h2 id="far">Background</h2>
+      <ol class="ages" style={`--road:${set('road')}`}>
+        {ages.map((a, i) => (
+          <li class:list={[{ own: a.own }]} style={a.own ? `--road:${set(a.own)}` : `--x:${a.x}`}>
+            <div class="stand"><Picture name={`age-${i}`} width={480} height={560} /></div>
+            <h3>{a.name}</h3>
+            <p>{a.text}</p>
+            <p><a href={`${base}#at=${a.p}`}>View in the animation<span class="quiet">: {a.name}</span></a></p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <div class="wrap last">
+      <section>
+        <h2>Technical skills</h2>
+        <dl>
+          <dt>Languages</dt><dd>Python, C, JavaScript, SQL</dd>
+          <dt>Frontend</dt><dd>React, Next.js</dd>
+          <dt>Backend</dt><dd>Node.js, FastAPI, PostgreSQL, MongoDB</dd>
+          <dt>Data</dt><dd>NumPy, Pandas, scikit-learn</dd>
+        </dl>
+      </section>
+      <section class="credits">
+        <h2>Credits</h2>
+        <p>The bicycle on this site is <a href="https://vinish.dev/free-3d-models/">City Bike by vinish.dev</a>, used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and repainted. Plants and ground come from Poly Haven, the rider from MakeHuman, and the Earth from NASA. The rider's face follows AI-generated portraits, and the shape of his long hair is machine generated (Tencent Hunyuan3D 2.0). The <a href="https://github.com/apj21-s/portfolio/blob/main/CREDITS.md">full list</a> is in the source.</p>
+      </section>
+    </div>
   </main>
 </Base>
+
+<style>
+  .home { color: #14202f; }
+  .home > :global(picture img) { object-position: 100% 100%; }
+  .home .words { padding-right: 50%; }
+  .reach { display: flex; flex-wrap: wrap; gap: 0.5rem 1.8rem; margin-top: 1.6rem; font-size: 1.15rem; font-weight: 650; }
+  /* The waving hand: five small pictures laid exactly over the still one, which is 1920 by 900 and anchored to the lower right corner. */
+  .over { position: absolute; z-index: -1; inset: 0; container-type: size; }
+  .hand { display: none; }
+  @supports (width: 1cqw) {
+    .hand {
+      --k: max(100cqw / 1920, 100cqh / 900);
+      display: block; position: absolute; right: calc((1920 - 1205 - 190) * var(--k)); bottom: calc((900 - 250 - 230) * var(--k)); width: calc(190 * var(--k)); height: calc(230 * var(--k));
+      background: var(--strip) 0 0 / 500% 100%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hand { animation: wave 0.42s steps(5, jump-none) 0.8s 10 alternate both; }
+    .home:hover .hand { animation-iteration-count: infinite; }
+  }
+  @keyframes wave { from { background-position-x: 0; } to { background-position-x: 100%; } }
+
+  .now { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 5rem; padding-block: clamp(3.5rem, 7vw, 5.5rem); }
+  .now h2 { margin-bottom: 0.7rem; }
+
+  .ages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.4rem 1.6rem; margin-top: 2.4rem; }
+  /* A window on the long road behind him, at that age. He is drawn larger than the window, so he stands out of it. */
+  .stand { --h: 21rem; --w: calc(var(--h) * 10.17); position: relative; height: calc(var(--h) - 3.4rem); margin-bottom: 1.2rem; background: var(--road) calc(50cqw - var(--x) * var(--w)) 100% / var(--w) var(--h) no-repeat; }
+  .own .stand { background: var(--road) 50% 100% / cover; }
+  .ages li { container-type: inline-size; }
+  .stand :global(img) { position: absolute; left: 50%; bottom: -0.3rem; translate: -50% 0; height: 15.2rem; width: auto; max-width: none; }
+  .ages h3 { margin-bottom: 0.4rem; }
+  .ages p { max-width: 34ch; line-height: 1.45; }
+  .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .last { display: grid; grid-template-columns: 7fr 5fr; gap: 3rem 5rem; padding-block: clamp(4rem, 8vw, 6.5rem); }
+  .last h2 { margin-bottom: 1.1rem; }
+  .last dl { display: grid; grid-template-columns: max-content 1fr; }
+  .last dt, .last dd { padding-block: 0.6rem; border-top: 1px solid var(--line); }
+  .last dt { font-weight: 650; padding-right: 2.5rem; }
+  .credits p { font-size: 1rem; color: var(--soft); }
+
+  @media (max-width: 62rem) { .ages { grid-template-columns: 1fr 1fr; } }
+  /* No room beside the picture: words first, then the picture. */
+  @media (max-width: 62rem) {
+    .home { background: linear-gradient(#6f9bc9, #a3b0c1 80%); }
+    .home .words { padding-right: 0; padding-bottom: 0; }
+    .home > :global(picture img) { aspect-ratio: 1; object-position: 86% 100%; mask: linear-gradient(transparent, #000 30%); }
+    .hand { display: none; }
+    .reach { gap: 0.4rem 1.4rem; }
+  }
+  @media (max-width: 46rem) {
+    .now, .last { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 30rem) { .ages { grid-template-columns: minmax(0, 1fr); } }
+</style>

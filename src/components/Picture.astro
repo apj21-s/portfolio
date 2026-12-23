@@ -1,0 +1,13 @@
+---
+// A picture from public/places: AVIF, with WebP for older browsers. `tall` names a second picture for windows no wider than `until`.
+interface Props { name: string; width: number; height: number; tall?: { name: string; width: number; height: number; until?: string }; alt?: string; class?: string; first?: boolean; style?: string }
+const { name, width, height, tall, alt = '', class: className, first = false, style } = Astro.props
+const at = (n: string, ext: string) => `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}places/${n}.${ext}`
+const narrow = `(max-width: ${tall?.until ?? '46rem'})`
+---
+<picture class={className} style={style}>
+  {tall && <source media={narrow} srcset={at(tall.name, 'avif')} type="image/avif" width={tall.width} height={tall.height} />}
+  {tall && <source media={narrow} srcset={at(tall.name, 'webp')} width={tall.width} height={tall.height} />}
+  <source srcset={at(name, 'avif')} type="image/avif" />
+  <img src={at(name, 'webp')} alt={alt} width={width} height={height} loading={first ? undefined : 'lazy'} fetchpriority={first ? 'high' : undefined} decoding="async" />
+</picture>

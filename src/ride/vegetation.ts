@@ -158,19 +158,21 @@ export function createVegetation(planet: Group, patches: Patch[], keep: (t: numb
   const leaf = leafMaterial()
   const random = seeded(21)
   const patchAt = patches.map(([a, b, r]) => ({ n: normalAt(a, b), r }))
+  const within = (a: Vector3, b: Vector3, angle: number) => a.dot(b) > Math.cos(angle)
   const pondAt = ponds.map(([a, b, r]) => ({ n: normalAt(a, b), r }))
   const scatter = (shapes: [BufferGeometry, Material][], count: number, min: number, max: number, size: [number, number], tall: number, o: { gap?: number; grass?: boolean; tint?: [number, number]; bias?: number; shadow?: boolean } = {}) => {
     const seeds: Seed[] = []
+    const gap = Math.cos(o.gap ?? 0)
     let guard = 0
     while (seeds.length < count && guard++ < count * 30 + 2000) {
       const t = 0.5 + random() * 5.75
       const lat = (random() < 0.5 ? -1 : 1) * lerp(min, max, random() ** (o.bias ?? 1.25))
       const n = normalAt(t, lat)
       if (Math.abs(roadDistance(n)) < min || !keep(t, lat, n)) continue
-      if (patchAt.some((p) => p.n.angleTo(n) < p.r + (tall > 1 ? 0.06 : -0.02))) continue
-      if (pondAt.some((p) => p.n.angleTo(n) < p.r * 1.02)) continue
+      if (patchAt.some((p) => within(p.n, n, p.r + (tall > 1 ? 0.06 : -0.02)))) continue
+      if (pondAt.some((p) => within(p.n, n, p.r * 1.02))) continue
       if (o.grass && grassAt(n) < 0.45 + random() * 0.2) continue
-      if (o.gap && seeds.some((s) => s.n.angleTo(n) < o.gap!)) continue
+      if (o.gap && seeds.some((s) => s.n.dot(n) > gap)) continue
       const q = frame(t, lat).quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random() * 6.28))
       const g = lerp(...(o.tint ?? [0.82, 1.12]), random())
       seeds.push({ n, h: heightAt(n), q, s: lerp(size[0], size[1], random()), from: pAt(t) - 0.004 + random() * 0.004, rank: random(), tint: new Color(g * lerp(0.94, 1.14, random()), g, g * 0.94) })
@@ -206,7 +208,7 @@ export function createVegetation(planet: Group, patches: Patch[], keep: (t: numb
       wind.value = time
       const far = eye.length()
       // Fewer plants on the small world, none on the moon, and a drier land after the leap.
-      const moon = window4(p, 0.336, 0.35, 0.409, 0.42)
+      const moon = window4(p, 0.408, 0.42, 0.482, 0.492)
       const grow = clamp(R / 11, 0.5, 1) * (1 - moon)
       const share = lerp(0.42, 1, smooth(5, 9.5, R)) * lerp(1, 0.72, smooth(0.61, 0.65, p))
       const dir = eye.clone().multiplyScalar(1 / far)

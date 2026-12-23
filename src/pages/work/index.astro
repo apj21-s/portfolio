@@ -1,10 +1,110 @@
 ---
 import Base from '../../layouts/Base.astro'
-import WorkList from '../../components/WorkList.astro'
+import Picture from '../../components/Picture.astro'
+import { projects } from '../../data/projects'
+import { ROAD, along, stops } from '../../data/road'
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const main = along.map((slug) => ({ ...projects.find((p) => p.slug === slug)!, ...stops[slug] }))
+const others = projects.filter((p) => !(along as string[]).includes(p.slug))
+// The page is 90 parts of the window wide with four columns. The road is scaled so that the first and the last place stand over theirs.
+const scale = 67.5 / (main.at(-1)!.x - main[0].x)
+const from = main[0].x - 16.25 / scale
 ---
-<Base title="Work | Arkaprava Jana" description="Projects by Arkaprava Jana: an exam platform, an Android step counter, a commission studio and more.">
-  <main id="main" class="wrap">
-    <h1 class="section-title" style="margin-top:3rem">Work</h1>
-    <WorkList />
+<Base title="Work | Arkaprava Jana" description="Projects by Arkaprava Jana: an online examination platform, an online shop, an event registration site and an Android app." place="soil" motif="cycle">
+  <main id="main" style={`--soil:url("${base}places/soil.webp");--road:image-set(url("${base}places/road.avif") type("image/avif"), url("${base}places/road.webp") type("image/webp"));--from:${from.toFixed(4)};--w:${scale.toFixed(2)}vw`}>
+    <div class="map" id="map">
+      <Picture name="road" width={ROAD.width} height={ROAD.height} first />
+      <i class="rider" style={`--at:${main[0].x};--sheet:image-set(url("${base}places/rider.avif") type("image/avif"), url("${base}places/rider.webp") type("image/webp"))`}></i>
+      <div class="wrap"><h1>Work</h1></div>
+    </div>
+    <ol class="stops">
+      {main.map((p) => (
+        <li data-x={p.x} style={`--x:${p.x}`}>
+          <div class="window" aria-hidden="true"></div>
+          <h2>{p.study ? <a href={`${base}work/${p.slug}/`}>{p.name}</a> : p.name}</h2>
+          <p class="live">{p.live.map(([t, u]) => <a href={u}>{t}</a>)}</p>
+          <p class="meta">{p.role}. {p.when}</p>
+          <p>{p.line}</p>
+          {(p.study || p.links.length > 0) && <p class="links">{p.study && <a href={`${base}work/${p.slug}/`} aria-label={`${p.name}: case study`}>Case study</a>}{p.links.map(([t, u]) => <a href={u} aria-label={`${p.name}: ${t}`}>{t}</a>)}</p>}
+        </li>
+      ))}
+    </ol>
+    <section class="wrap also" aria-labelledby="also">
+      <h2 id="also">Other projects</h2>
+      <ol>
+        {others.map((p) => (
+          <li>
+            <h3>{p.name}</h3>
+            <div><p>{p.line}</p>{p.links.length > 0 && <p class="links">{p.links.map(([t, u]) => <a href={u}>{t}</a>)}</p>}</div>
+            <p class="meta">{p.role}<br />{p.when}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   </main>
 </Base>
+
+<style>
+  main { background: #38190d var(--soil) 0 0 / 512px; }
+  .map { --h: calc(var(--w) / 10.17); position: relative; height: var(--h); overflow: hidden; background: #6f9fc8; color: #10202f; }
+  .map :global(img) { position: absolute; top: 0; left: calc(var(--from) * var(--w) * -1); width: var(--w); height: var(--h); max-width: none; }
+  .map .wrap { position: relative; padding-top: 4.4%; }
+  .map h1 { font-size: clamp(3.3rem, 5.6vw, 6rem); }
+  .rider { position: absolute; z-index: 1; bottom: 9.4%; left: calc((var(--at) - var(--from)) * var(--w) - var(--h) * 0.117); width: calc(var(--h) * 0.2345); height: calc(var(--h) * 0.211); background: var(--sheet) 0 0 / 800% 100%; }
+
+  .stops { display: grid; grid-template-columns: repeat(4, 1fr); padding: 1.7rem var(--edge) 0; }
+  .stops li { position: relative; padding-right: 2.2rem; }
+  .window { display: none; }
+  .stops h2 { font-size: clamp(1.45rem, 1.95vw, 1.9rem); }
+  .stops p { line-height: 1.4; margin-top: 0.6rem; max-width: 34ch; }
+  .meta { color: var(--soft); }
+  .live { font-weight: 650; }
+  .live, .links { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; }
+
+  .also { padding-block: clamp(4.5rem, 9vw, 7rem); }
+  .also ol { margin-top: 1.8rem; }
+  .also li { display: grid; grid-template-columns: 4fr 6fr 3fr; gap: 0.5rem 3rem; padding-block: 1.6rem; border-top: 1px solid var(--line); }
+  .also .links { margin-top: 0.7rem; }
+
+  @media (max-width: 62rem) and (min-width: 46.01rem) { .stops { grid-template-columns: 1fr 1fr; row-gap: 3rem; } }
+  @media (max-width: 46rem) {
+    .map { height: auto; background: none; color: inherit; }
+    .map > :global(picture), .rider { display: none; }
+    .map .wrap { padding-block: 2rem 1.6rem; }
+    .stops { grid-template-columns: minmax(0, 1fr); gap: 3rem; padding: 0; }
+    .stops li { padding: 0; }
+    .stops li > :not(.window) { margin-inline: 1.25rem; }
+    /* Each place gets its own piece of the road, as wide as the screen. */
+    .window { --h: 58vw; --w: calc(var(--h) * 10.17); display: block; height: var(--h); margin-bottom: 1.1rem; background: var(--road) calc(50vw - var(--x) * var(--w)) 0 / var(--w) var(--h) no-repeat; }
+    .stops p { max-width: 60ch; }
+    .also li { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+
+<script>
+  // Point at a project, or reach it with the keyboard, and he rides to it.
+  const map = document.getElementById('map')!
+  const rider = map.querySelector<HTMLElement>('.rider')!
+  const TURN = 6.17 / 119.49 // share of the picture he covers in one turn of the pedals
+  let at = +rider.style.getPropertyValue('--at'), goal = at, speed = 0, last = 0, run = 0
+  const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  function step(t: number) {
+    const dt = Math.min(0.05, (t - last) / 1000)
+    last = t
+    speed += ((goal - at) * 14 - speed * 6.4) * dt
+    at += speed * dt
+    const there = Math.abs(goal - at) < 0.0004 && Math.abs(speed) < 0.002
+    if (there) at = goal
+    rider.style.setProperty('--at', at.toFixed(5))
+    rider.style.scale = Math.abs(speed) > 0.004 ? (speed < 0 ? '-1 1' : '1 1') : rider.style.scale
+    const turn = (((at / TURN) % 1) + 1) % 1, frame = Math.floor((speed < 0 ? 1 - turn : turn) * 8) % 8
+    rider.style.backgroundPositionX = `${(frame / 7) * 100}%`
+    run = there ? 0 : requestAnimationFrame(step)
+  }
+  function ride(x: number) {
+    goal = x
+    if (calm.matches) { at = x; rider.style.setProperty('--at', String(x)) }
+    else if (!run) { last = performance.now(); run = requestAnimationFrame(step) }
+  }
+  for (const li of document.querySelectorAll<HTMLElement>('.stops li')) for (const e of ['pointerenter', 'focusin']) li.addEventListener(e, () => ride(+li.dataset.x!))
+</script>

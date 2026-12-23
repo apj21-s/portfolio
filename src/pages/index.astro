@@ -1,63 +1,77 @@
 ---
 import Base from '../layouts/Base.astro'
-import WorkList from '../components/WorkList.astro'
+import RideNav from '../components/RideNav.astro'
 import { email } from '../data/projects'
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 // The film, scene by scene. Each line is shown while the ride is between `from` and `to`; `still` is the picture when motion is off.
-type Line = { from: number; to: number; text: string; big?: boolean }
+type Line = { from: number; to: number; text: string; big?: boolean; note?: string; slim?: boolean }
 const scenes: { still: string; lines: Line[]; href?: string; label?: string }[] = [
-  { still: 'world', lines: [{ from: 0.08, to: 0.145, text: 'I grew up in Bengal, painting and playing. This was the whole world.' }] },
-  { still: 'gate', lines: [{ from: 0.166, to: 0.207, text: 'Class five. My whole family came to drop me off.' }, { from: 0.213, to: 0.238, text: 'Then they went home.' }] },
-  { still: 'pillars', lines: [{ from: 0.246, to: 0.276, text: 'Up at five. Lights out at half past ten.' }, { from: 0.282, to: 0.302, text: 'Again.' }, { from: 0.308, to: 0.328, text: 'Again.' }] },
-  { still: 'moon', lines: [{ from: 0.35, to: 0.41, text: 'We built Chandrayaan\u2060-\u20602 small enough for a classroom, and drove the rover over Bluetooth.' }] },
-  { still: 'ninth', lines: [{ from: 0.428, to: 0.48, text: '2023. Ninth in all of West Bengal.' }] },
-  { still: 'rain', lines: [{ from: 0.496, to: 0.529, text: 'I did not know where my life would turn.' }, { from: 0.535, to: 0.574, text: 'Some nights hope. Some nights despair.' }] },
-  { still: 'leap', lines: [{ from: 0.612, to: 0.668, text: '2025.', big: true }] },
-  { still: 'campus', lines: [{ from: 0.682, to: 0.711, text: 'IIIT Hyderabad.' }, { from: 0.718, to: 0.762, text: 'Within a year I was building the mock exam for the people still on that road.' }], href: 'work/mock-portal/', label: 'How the mock exam works' },
-  { still: 'street', lines: [{ from: 0.77, to: 0.82, text: 'A first client. Two buildathons. Not much sleep.' }], href: 'work/artora/', label: 'The shop I built for June' },
-  { still: 'puja', lines: [{ from: 0.83, to: 0.888, text: 'The puja season, far from home. So we made our own, and I built its site.' }], href: 'https://bangiyasamiti-iiith.vercel.app', label: 'Visit the festival site' },
-  { still: 'pocket', lines: [{ from: 0.898, to: 0.947, text: 'My step counter failed in a pocket. It took 117 recorded walks to fix.' }], href: 'work/stride/', label: 'How I found the error' },
-  { still: 'on', lines: [{ from: 0.958, to: 1, text: 'This is as far as I have got.' }], href: `mailto:${email}`, label: email },
+  { still: 'world', lines: [{ from: 0.08, to: 0.145, text: 'I grew up in Bengal, and spent my early childhood painting and playing.' }] },
+  { still: 'gate', lines: [{ from: 0.166, to: 0.207, text: 'In Class 5, I joined Ramakrishna Mission Vidyalaya, Narendrapur.' }, { from: 0.213, to: 0.238, text: 'It is a residential school, so I left home to study there.' }] },
+  { still: 'pillars', lines: [{ from: 0.246, to: 0.284, text: 'Each day began at 5:00 a.m. and ended at 10:30 p.m.' }, { from: 0.29, to: 0.328, text: 'I studied there until I completed Class 12.' }] },
+  { still: 'ninth', lines: [{ from: 0.34, to: 0.396, text: 'In 2023, I secured the 9th rank in West Bengal in the Madhyamik Pariksha, the Class 10 state board examination.' }] },
+  { still: 'scholar', lines: [{ from: 0.404, to: 0.438, text: 'I was then selected as a Junior Scholar by the Jagadis Bose National Science Talent Search (JBNSTS).' }] },
+  { still: 'moon', lines: [{ from: 0.446, to: 0.482, text: 'In Class 11, I led a team that built a Chandrayaan\u2060-\u20602 mission model with a Bluetooth-controlled rover for our annual exhibition.', slim: true }] },
+  { still: 'rain', lines: [{ from: 0.496, to: 0.529, text: 'The period before college was uncertain. I did not know which direction my life would take.' }, { from: 0.535, to: 0.574, text: 'I continued to work through both hope and doubt.' }] },
+  { still: 'leap', lines: [{ from: 0.612, to: 0.668, text: '2025', big: true }] },
+  { still: 'campus', lines: [{ from: 0.69, to: 0.724, text: 'I joined IIIT Hyderabad.', note: 'Five-year dual degree (CND): B.Tech in Computer Science and MS by Research in Computational Natural Sciences.' }] },
+  { still: 'mock-portal', lines: [{ from: 0.731, to: 0.766, text: 'I lead the development of AceIIIT, a mock examination platform for students preparing for admission.' }], href: 'work/mock-portal/', label: 'Read the AceIIIT case study' },
+  { still: 'street', lines: [{ from: 0.77, to: 0.82, text: 'Alongside my studies, I take on freelance projects and compete in buildathons.' }], href: 'work/artora/', label: 'Read the Artora case study' },
+  { still: 'puja', lines: [{ from: 0.83, to: 0.888, text: 'I built the festival website for the Bengali community at IIIT Hyderabad.' }], href: 'https://bangiyasamiti-iiith.vercel.app', label: 'Visit the festival website' },
+  { still: 'on', lines: [{ from: 0.958, to: 1, text: 'I am still learning and building. I would be glad to hear from you.' }], href: `mailto:${email}`, label: email },
 ]
 const LENGTH = 2000
 const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base + href)
 ---
 <Base bare title="Arkaprava Jana" description="Arkaprava Jana studies at IIIT Hyderabad and builds web products and the systems under them. Ride through the work, or read it as plain pages.">
-  <script is:inline slot="head">
+  <script is:inline define:vars={{ base }} slot="head">
     // Decide before first paint, so nobody sees the page switch modes.
     (function () {
       var saved = null
       try { saved = localStorage.getItem('ride') } catch (e) {}
       var calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-      document.documentElement.dataset.ride = (saved ? saved === 'on' : !calm) ? 'on' : 'off'
+      var on = saved ? saved === 'on' : !calm
+      document.documentElement.dataset.ride = on ? 'on' : 'off'
+      if (!on) return
+      // The first scene's files start on their way before the code that uses them.
+      var get = function (names, as) {
+        names.forEach(function (n) { var l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.crossOrigin = 'anonymous'; l.href = base + 'ride/' + n; document.head.append(l) })
+      }
+      get(['person.glb', 'bike.glb', 'person.json', 'mane.json', 'nature.json', 'tufts.bin', 'feet.bin', 'surface.webp', 'relief.webp'], 'fetch')
+      get(['cloth.webp', 'face_boy.webp', 'face_now.webp', 'face_school.webp', 'foliage.webp', 'clouds.webp'], 'image')
+      // After a reload the last picture stands in until the scene is live again, so nothing else flashes by.
+      try {
+        var last = JSON.parse(sessionStorage.getItem('last'))
+        var again = (performance.getEntriesByType('navigation')[0] || {}).type !== 'navigate'
+        if (again && last && last.w === innerWidth && last.h === innerHeight) document.documentElement.style.setProperty('--last', 'url(' + last.url + ')')
+      } catch (e) {}
     })()
   </script>
-  <a class="skip" href="#work">Skip to work</a>
-  <nav class="bar" aria-label="Main">
-    <a href="#work">Skip to work</a>
-    <a href={`${base}about/`}>About</a>
-    <a href={`${base}arkaprava-jana-resume.pdf`}>Resume</a>
-    <button type="button" id="play" hidden>Play</button>
-    <button type="button" id="motion" hidden>Motion off</button>
-  </nav>
+  <a class="skip" href={`${base}work/`}>Skip the animation and read the work</a>
+  <RideNav scenes={scenes} />
   <main>
     <div class="ride" id="ride" style={`--length:${LENGTH}`}>
       <div class="stage" aria-hidden="true">
-        <img class="poster" src={`${base}stills/hero.jpg`} alt="" width="1280" height="800" fetchpriority="high" />
+        <picture>
+          <source media="(max-aspect-ratio: 11/10)" srcset={`${base}ride/first-tall.webp`} />
+          <img class="poster" src={`${base}ride/first.webp`} alt="" width="2400" height="1000" fetchpriority="high" />
+        </picture>
+        <div class="last"></div>
         <canvas id="scene"></canvas>
       </div>
       <div class="film" id="film">
         <header class="hero" data-from="0" data-to="0.062">
           <h1>Arkaprava Jana</h1>
-          <p>I study computer science and natural science at IIIT Hyderabad, and I build web products.</p>
-          <p class="hint" id="hint">Scroll. I grow up.</p>
+          <p>I study computer science and computational natural sciences at IIIT Hyderabad, and I build web products.</p>
+          <p class="hint" id="hint">Scroll to follow the journey</p>
         </header>
         {scenes.map((s) => (
-          <section class="scene">
+          <section class="scene" id={`ch-${s.still}`}>
             <img class="still" src={`${base}stills/${s.still}.jpg`} alt="" width="1280" height="800" loading="lazy" />
             {s.lines.map((l, i) => (
               <div class="line" data-from={l.from} data-to={l.to}>
-                <p class:list={{ big: l.big }}>{l.text}</p>
+                <p class:list={{ big: l.big, slim: l.slim }}>{l.text}</p>
+                {l.note && <p class="note">{l.note}</p>}
                 {s.href && i === s.lines.length - 1 && <a href={link(s.href)}>{s.label}</a>}
               </div>
             ))}
@@ -65,41 +79,35 @@ const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base 
         ))}
       </div>
     </div>
-    <div class="border"></div>
-    <div class="wrap" id="work" tabindex="-1">
-      <h2 class="section-title">The work</h2>
-      <WorkList />
-      <h2 class="section-title">Get in touch</h2>
-      <p style="font-size:1.4rem"><a href={`mailto:${email}`}>{email}</a></p>
-    </div>
   </main>
 </Base>
 
 <style>
-  .bar { position: fixed; z-index: 10; right: 1rem; top: 1rem; display: flex; background: var(--paper); border-top: 4px solid var(--red); }
-  .bar a, .bar button { font: inherit; font-size: 1rem; line-height: 1.2; padding: 0.7rem 0.85rem; background: none; border: 0; color: var(--ink); text-decoration: none; cursor: pointer; }
-  .bar a:hover, .bar button:hover { color: var(--red); text-decoration: underline; text-decoration-thickness: 2px; }
-  .bar button { border-left: 1px solid var(--line); }
   .hero h1 { font-size: clamp(3.2rem, 9.2vw, 8rem); line-height: 0.9; font-stretch: 78%; font-weight: 750; max-width: 6ch; }
   .hero p { font-size: clamp(1.1rem, 1.7vw, 1.4rem); line-height: 1.4; max-width: 29ch; margin-top: 1.4rem; }
-  .line p { font-size: clamp(1.7rem, 3.1vw, 2.9rem); line-height: 1.12; font-weight: 600; font-stretch: 88%; max-width: 19ch; text-wrap: balance; }
+  .line p { font-size: clamp(1.4rem, 2.35vw, 2.2rem); line-height: 1.2; font-weight: 600; font-stretch: 92%; max-width: 25ch; text-wrap: balance; }
   .line { text-shadow: 0 0 1.1em rgb(8 10 18 / 0.55); }
   :global([data-ride='off']) .line { text-shadow: none; }
   .line .big { font-size: clamp(4rem, 13vw, 11rem); line-height: 0.85; font-stretch: 75%; font-weight: 750; }
+  .line .slim { max-width: 19ch; }
+  .line .note { font-size: clamp(1.1rem, 1.55vw, 1.45rem); line-height: 1.35; font-weight: 500; max-width: 34ch; margin-top: 0.6rem; }
   .line a { display: inline-block; margin-top: 0.9rem; font-size: 1.1rem; }
   .stage canvas { display: none; }
 
   /* Ride on: one tall track, the scene pinned behind it, and each line shown at its moment. */
   :global([data-ride='on']) .ride { position: relative; height: calc(var(--length) * 1vh + 100vh); background: var(--night); }
   :global([data-ride='on']) .stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
-  :global([data-ride='on']) .stage canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  :global([data-ride='on']) .stage canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.25s; }
   :global([data-ride='on'].ready) .stage canvas { opacity: 1; }
-  :global([data-ride='on']) .poster { width: 100%; height: 100%; object-fit: cover; }
+  /* The first picture is the first frame of the ride, drawn very wide: hung by the camera's centre it lies exactly under the live scene at any width. */
+  :global([data-ride='on']) .poster { position: absolute; top: 0; left: 67%; width: auto; max-width: none; height: 100%; transform: translateX(-67%); }
+  .last { display: none; }
+  :global([data-ride='on']) .last { display: block; position: absolute; inset: 0; background: var(--last, none) 0 0 / 100% 100%; }
   /* Shade in the corner where the words stand, so they read on snow-bright mornings too. */
-  :global([data-ride='on']) .stage::after { content: ''; position: absolute; inset: 0; background: radial-gradient(90% 85% at 0% 100%, rgb(8 10 18 / 0.72), rgb(8 10 18 / 0.36) 45%, transparent 74%); }
+  :global([data-ride='on']) .stage::after { content: ''; position: absolute; inset: 0; background: radial-gradient(90% 85% at 0% 100%, rgb(8 10 18 / 0.72), rgb(8 10 18 / 0.36) 45%, transparent 74%); opacity: var(--words, 0); }
   :global([data-ride='on']) .still { display: none; }
   :global([data-ride='on']) .film { position: fixed; inset: 0; z-index: 4; pointer-events: none; color: #fbf4e4; }
-  :global([data-ride='on']) :is(.hero, .line) { position: absolute; left: max(1.25rem, 5vw); bottom: 9vh; visibility: hidden; }
+  :global([data-ride='on']) :is(.hero, .line) { position: absolute; left: max(1.25rem, 5vw); bottom: max(9vh, 5.4rem); visibility: hidden; }
   :global([data-ride='on']) .hero { visibility: visible; bottom: auto; top: 20vh; }
   :global([data-ride='on']) .line a { color: inherit; pointer-events: auto; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
   .hint { transition: opacity 0.4s; font-weight: 600; }
@@ -115,12 +123,13 @@ const link = (href: string) => (/^(https?:|mailto:|#)/.test(href) ? href : base 
   :global([data-ride='off']) .scene .still { width: 100%; height: auto; grid-row: 1 / span 4; }
   :global([data-ride='off']) .line p { font-size: 1.6rem; margin-bottom: 0.6rem; }
 
+  @media (max-aspect-ratio: 11/10) {
+    :global([data-ride='on']) .poster { left: 0; width: 100%; object-fit: cover; transform: none; }
+  }
   @media (max-width: 46rem) {
-    .bar { left: 0; right: 0; top: 0; justify-content: space-between; border-top-width: 6px; }
-    .bar a, .bar button { padding: 0.65rem 0.6rem; font-size: 0.95rem; white-space: nowrap; }
     .hero p { max-width: 27ch; }
     :global([data-ride='on']) .hero { top: 5.5rem; right: 1.25rem; }
-    :global([data-ride='on']) .line { right: 1.25rem; bottom: 11svh; }
+    :global([data-ride='on']) .line { right: 1.25rem; bottom: max(14svh, 7.4rem); }
     :global([data-ride='off']) .scene { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     :global([data-ride='off']) .scene .still { grid-row: auto; }
   }

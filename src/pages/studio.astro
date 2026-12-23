@@ -1,5 +1,5 @@
 ---
-// Draft page for approving the character. Not linked from the site; remove before publishing.
+// Draft page for approving the character. Not linked from the site; the deploy workflow leaves it out.
 import Base from '../layouts/Base.astro'
 ---
 <Base bare title="Character studio (draft)" description="Draft character study.">
@@ -8,7 +8,7 @@ import Base from '../layouts/Base.astro'
     <canvas id="studio"></canvas>
     <div class="dial">
       <label for="age">Age</label>
-      <input id="age" type="range" min="0" max="2" step="0.001" value="0" />
+      <input id="age" type="range" min="0" max="2" step="0.001" value="2" />
       <div class="row">
         <button data-a="0">Small boy</button><button data-a="0.95">Class 5 to 10</button><button data-a="1.42">Class 11 to 12</button><button data-a="2">Now</button>
         <button id="face" aria-pressed="false">Face</button><button id="grow">Grow up</button>
@@ -31,11 +31,11 @@ import Base from '../layouts/Base.astro'
   const dial = document.getElementById('age') as HTMLInputElement
   const face = document.getElementById('face')!
   const s = await createStudio(canvas, document.body.dataset.base ?? '/')
-  const size = () => s.resize(innerWidth, innerHeight, Math.min(2, Math.max(1.25, devicePixelRatio)))
+  const size = () => s.resize(innerWidth, innerHeight, Math.min(2, Math.max(1.25, devicePixelRatio)), innerHeight * 0.085)
   if (new URLSearchParams(location.search).has('stills')) Object.assign(window, { studio: s })
   else {
     // Keeps your place when a new version arrives, then looks for the next one.
-    const saved = JSON.parse(sessionStorage.getItem('studio') ?? '{}')
+    const saved = JSON.parse(sessionStorage.getItem('studio-view') ?? '{}')
     if (saved.age !== undefined) dial.value = String(saved.age)
     const base = document.body.dataset.base ?? '/'
     const version = () => fetch(`${base}version.txt`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
@@ -43,7 +43,7 @@ import Base from '../layouts/Base.astro'
     if (mine) setInterval(async () => {
       const now = await version()
       if (!now || now === mine) return
-      sessionStorage.setItem('studio', JSON.stringify({ age: +dial.value, turn, spin, want }))
+      sessionStorage.setItem('studio-view', JSON.stringify({ age: +dial.value, turn, spin, want }))
       location.reload()
     }, 2500)
     let turn = saved.turn ?? 2.7, spin = saved.spin ?? true, close = saved.want ?? 0, want = close, age = +dial.value, growing = false, last = 0

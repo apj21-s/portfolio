@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "stills": "node scripts/export-stills.mjs"
+    "stills": "node scripts/export-stills.mjs && node scripts/more-stills.mjs",
+    "pictures": "node scripts/pictures/make.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.3.1",

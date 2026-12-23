@@ -1,10 +1,42 @@
 ---
 import Base from '../layouts/Base.astro'
+import Picture from '../components/Picture.astro'
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const boards: [string, string][] = [['Home', base], ['Work', `${base}work/`], ['About', `${base}about/`]]
 ---
-<Base title="Page not found | Arkaprava Jana" description="This page does not exist.">
-  <main id="main" class="wrap study">
-    <h1>Nothing here yet</h1>
-    <p class="lede">This plot is empty. <a href={base}>Go back to the start</a> or see the <a href={`${base}work/`}>work</a>.</p>
+<Base title="Page not found | Arkaprava Jana" description="This page does not exist." place="storm" motif="rain" ends={false}>
+  <main id="main" class="arrive storm">
+    <Picture name="signpost" width={1920} height={900} tall={{ name: 'signpost-tall', width: 900, height: 1200, until: '62rem' }} first />
+    <div class="wrap words">
+      <h1>Page not found</h1>
+      <p class="line">The page you requested does not exist or has been moved.</p>
+    </div>
+    <div class="over"><nav class="post" aria-label="Where to go">{boards.map(([t, u], i) => <a class={`b${i}`} href={u}>{t}</a>)}</nav></div>
   </main>
 </Base>
+<style>
+  .storm { min-height: calc(100svh - 54px); overflow: hidden; }
+  .over { position: absolute; inset: 0; container-type: size; pointer-events: none; }
+  .storm > :global(picture) { position: absolute; }
+  .storm > :global(picture img) { object-position: 100% 100%; }
+  .storm .line { color: #fff; }
+  .storm .words { padding-right: 52%; }
+  /* The boards of the signpost in the picture, which is anchored to its lower right corner. */
+  .post { --k: max(100cqw / 1920, 100cqh / 900); position: absolute; right: 0; bottom: 0; width: calc(1920 * var(--k)); height: calc(900 * var(--k)); }
+  .post a { position: absolute; display: grid; place-items: center; color: #2a1a0c; text-decoration: none; font-weight: 750; font-stretch: 80%; font-size: calc(74 * var(--k)); line-height: 1; pointer-events: auto; }
+  .b0 { left: 63%; top: 22%; width: 32%; height: 13%; rotate: -2.4deg; }
+  .b1 { left: 52.3%; top: 39.2%; width: 27.8%; height: 13%; rotate: 1.6deg; }
+  .b2 { left: 62.2%; top: 54.8%; width: 30.8%; height: 13%; rotate: -1deg; }
+  .post a:hover { color: var(--red); text-decoration: underline; text-decoration-color: currentColor; }
+  .post a:focus-visible { outline-color: #fff; }
+  @media (max-width: 62rem) {
+    .storm { min-height: max(100svh - 96px, 90vw + 17rem); }
+    .storm .words { padding-right: 0; padding-block: 1.8rem 0; }
+    .storm > :global(picture) { position: absolute; inset: auto 0 0; }
+    .storm > :global(picture img) { height: auto; mask: linear-gradient(transparent, #000 25%); }
+    .post { --k: calc(100cqw / 900); width: 100%; height: calc(1200 * var(--k)); }
+    .b0 { left: 33.6%; top: 37.9%; width: 59.2%; height: 9%; rotate: -1deg; }
+    .b1 { left: 9.6%; top: 49.1%; width: 57%; height: 9%; rotate: 2.2deg; }
+    .b2 { left: 31.6%; top: 60.9%; width: 58%; height: 9%; rotate: -1.1deg; }
+  }
+</style>

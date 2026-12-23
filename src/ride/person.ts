@@ -1,117 +1,121 @@
-import { CanvasTexture, Color, DoubleSide, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
+import { BufferAttribute, CanvasTexture, Color, DoubleSide, Line3, Matrix4, Quaternion, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { clamp, lerp } from './track'
+import { createFeet } from './feet'
+import { aside } from './aside'
+import type { Woven } from './cloth'
+import { createHair, type HairParts } from './hair'
+import { createOvershirt, TOP } from './overshirt'
+import { clamp, lerp, smooth } from './track'
 
 type V3 = [number, number, number]
 /** Landmarks of the grown face, in metres; brows and beard are drawn from these. */
-interface Face { scalp: V3; eye: V3; r: number; lip: V3; top: number; half: number; chin: number; tip: V3; neck: number }
-interface Shape { face: Face; scalps: [V3, V3, V3]; mouths: [number, number, number, number][]; balls: V3; eye: [V3, V3][]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
-export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture }
+interface Face { tones: [V3, V3]; scalp: V3; eye: V3; r: number; lip: V3; top: number; half: number; chin: number; tip: V3; neck: number }
+interface Shape { iris: number; face: Face; scalps: [V3, V3, V3]; mouths: [number, number, number, number][]; balls: V3; eye: [V3, V3][]; kurta: { band: [V3, V3][]; bib: V3[][] }; size: V3; joints: Record<string, [V3, V3, V3]> }
+export interface PersonParts { scene: Object3D; shape: Shape; cloth: Texture; faces: [Texture, Texture, Texture]; hair: HairParts; feet: ArrayBuffer; wear: { overshirt: ArrayBuffer | null; cord: Woven | null; check: Woven | null }; later: () => Promise<void> }
 
-/** One moment of a life. Ages and hair run 0 (small boy), 1 (school), 2 (now). */
+/** One moment of a life. Ages run 0 (small boy), 1 (school), 2 (now). */
 export interface Life {
   age: number
+  /** 0 the scattered hair of a small boy, 1 neatly parted for school, 2 the long hair he has now. */
   hair: number
   beard: number
-  /** 0 red-bordered panjabi, 1 uniform of class 5 to 10, 2 uniform of class 11 and 12, 3 printed shirt over a navy polo, and a scarf. Between two, the new one is drawn down from the collar. */
+  /** 0 red-bordered panjabi, 1 uniform of class 5 to 10, 2 uniform of class 11 and 12, 3 an open overshirt over a white top, jeans and a check scarf. Between two, the new one is drawn down from the collar. */
   outfit: number
+  /** 1 when he weighs 85 kg, in classes 10 to 12. */
+  stout: number
+  /** 1 when he is lean and trained, as he is now. */
+  trained: number
 }
 
-export async function loadPerson(base: string): Promise<PersonParts> {
-  const [g, shape, cloth] = await Promise.all([
+/** With `whole` false the hair of his later years is left out until `later` is called. */
+export async function loadPerson(base: string, whole = true): Promise<PersonParts> {
+  const picture = (n: string) => new TextureLoader().loadAsync(`${base}ride/${n}.webp`)
+  const file = (n: string) => fetch(`${base}ride/${n}.bin`).then((r) => r.arrayBuffer())
+  const locks = fetch(`${base}ride/mane.json`).then((r) => r.json())
+  const hairs = async (n: 'tufts' | 'crop' | 'mane') => { const [data, shape] = await Promise.all([file(n), locks]); return aside(n, data, shape) }
+  const [g, shape, cloth, boy, now, school, tufts, hairShape, feet] = await Promise.all([
     new GLTFLoader().loadAsync(`${base}ride/person.glb`),
     fetch(`${base}ride/person.json`).then((r) => r.json()),
-    new TextureLoader().loadAsync(`${base}ride/cloth.webp`),
+    picture('cloth'), picture('face_boy'), picture('face_now'), picture('face_school'),
+    hairs('tufts'), locks, file('feet'),
   ])
+  for (const t of [boy, now, school]) {
+    t.flipY = false
+    t.colorSpace = SRGBColorSpace
+    t.anisotropy = 8
+  }
   cloth.flipY = false
   cloth.anisotropy = 4
-  return { scene: g.scene, shape, cloth }
+  const hair: HairParts = { mane: null, crop: null, tufts, shape: hairShape }
+  const wear: PersonParts['wear'] = { overshirt: null, cord: null, check: null }
+  const later = async () => { [hair.crop, hair.mane, wear.overshirt, wear.cord, wear.check] = await Promise.all([hairs('crop'), hairs('mane'), file('overshirt'), aside('cord'), aside('check')]) }
+  if (whole) await later()
+  return { scene: g.scene, shape, cloth, faces: [boy, now, school], hair, feet, wear, later }
 }
 
 const weights = (a: number): V3 => (a < 1 ? [1 - a, a, 0] : [0, 2 - a, a - 1])
 const blend = (v: [V3, V3, V3], w: V3, out: Vector3) =>
   out.set(v[0][0] * w[0] + v[1][0] * w[1] + v[2][0] * w[2], v[0][1] * w[0] + v[1][1] * w[1] + v[2][1] * w[2], v[0][2] * w[0] + v[1][2] * w[1] + v[2][2] * w[2])
 
-/** A lotus in one fine thread: the centre of every Bengal kantha, drawn large and quiet. */
-function lotus() {
-  const c = document.createElement('canvas')
-  c.width = c.height = 1024
-  const g = c.getContext('2d')!
-  g.lineCap = g.lineJoin = 'round'
-  g.strokeStyle = g.fillStyle = '#ffffff'
-  g.translate(512, 512)
-  const petal = (r0: number, r1: number, w: number, line: number) => {
-    g.lineWidth = line
-    g.stroke(new Path2D(`M0 ${-r0} C ${-w} ${-lerp(r0, r1, 0.3)}, ${-w * 0.9} ${-lerp(r0, r1, 0.74)}, 0 ${-r1} C ${w * 0.9} ${-lerp(r0, r1, 0.74)}, ${w} ${-lerp(r0, r1, 0.3)}, 0 ${-r0}`))
-  }
-  for (const [n, r0, r1, w, turn, line] of [[8, 60, 232, 74, 0, 9], [8, 176, 356, 92, 0.5, 9], [16, 330, 452, 50, 0.25, 7]] as const)
-    for (let i = 0; i < n; i++) {
-      g.save()
-      g.rotate(((i + turn) / n) * Math.PI * 2)
-      petal(r0, r1, w, line)
-      if (n === 8) {
-        // Rows of running stitch inside each petal.
-        g.setLineDash([12, 13])
-        petal(r0 + 30, r1 - 46, w * 0.5, 6)
-        g.setLineDash([])
-      } else { g.beginPath(); g.arc(0, -486, 7, 0, 7); g.fill() }
-      g.restore()
+/** The middle line of a trouser leg in the rest pose, as (|x|, z) at a height, measured from the model. */
+const LEG = /* glsl */ `
+vec2 leg(float y) { return y < .44 ? vec2(mix(.194, .156, pow(clamp((y - .08) / .36, 0., 1.), 1.7)), mix(.012, .015, smoothstep(.30, .44, y))) : vec2(mix(.156, .100, smoothstep(.40, .78, y)), mix(.015, .035, smoothstep(.42, .60, y))); }`
+
+/** How far each point of the collar is, in metres, from its long outer edge and from its two front edges, so a tipping line can follow them. */
+function tipping(g: BufferGeometry) {
+  const at = g.getAttribute('position'), part = g.getAttribute('uv1'), index = g.getIndex()!
+  const key = (i: number) => [at.getX(i), at.getY(i), at.getZ(i)].map((v) => v.toFixed(5)).join()
+  const sides = new Map<string, [string, string, number]>(), where = new Map<string, Vector3>(), next = new Map<string, string[]>()
+  for (let t = 0; t < index.count; t += 3) {
+    if (part.getX(index.getX(t)) < 0.75) continue
+    for (let e = 0; e < 3; e++) {
+      const i = index.getX(t + e), a = key(i), b = key(index.getX(t + ((e + 1) % 3))), k = [a, b].sort().join('|')
+      where.set(a, new Vector3().fromBufferAttribute(at, i))
+      sides.set(k, [a, b, (sides.get(k)?.[2] ?? 0) + 1])
     }
-  for (const rad of [46, 24]) { g.lineWidth = 7; g.beginPath(); g.arc(0, 0, rad, 0, 7); g.stroke() }
-  const t = new CanvasTexture(c)
-  t.anisotropy = 8
-  return t
+  }
+  for (const [a, b, n] of sides.values()) if (n === 1) for (const [u, v] of [[a, b], [b, a]]) next.set(u, [...(next.get(u) ?? []), v])
+  // From the nape, walk the free edge both ways: down to the point of the collar, then up its front.
+  const nape = [...next.keys()].reduce((m, k) => (where.get(k)!.z < where.get(m)!.z ? k : m)), long: Line3[] = [], front: Line3[] = []
+  for (const first of next.get(nape)!) {
+    const path = [nape, first]
+    while (path.length < next.size / 2) path.push(next.get(path.at(-1)!)!.find((k) => k !== path.at(-2))!)
+    const y = path.map((k) => where.get(k)!.y), point = y.indexOf(Math.min(...y))
+    for (let i = 1; i < path.length && (i <= point || y[i] > y[i - 1]); i++) (i <= point ? long : front).push(new Line3(where.get(path[i - 1])!, where.get(path[i])!))
+  }
+  const p = new Vector3(), near = new Vector3(), out = new Float32Array(at.count * 2).fill(1)
+  for (let i = 0; i < at.count; i++) {
+    if (part.getX(i) < 0.75) continue
+    p.fromBufferAttribute(at, i)
+    ;[long, front].forEach((lines, k) => { for (const l of lines) out[i * 2 + k] = Math.min(out[i * 2 + k], l.closestPointToPoint(p, true, near).distanceTo(p)) })
+  }
+  g.setAttribute('tip', new BufferAttribute(out, 2))
 }
 
-/** Four sheets of hairs, side by side: three full, one with only a few stray hairs. Red is each hair's own shade. */
-function strandSheet() {
-  const W = 1024, H = 1024, Q = W / 4
-  const c = document.createElement('canvas')
-  c.width = W
-  c.height = H
-  const g = c.getContext('2d')!
-  let seed = 7
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (let b = 0; b < 4; b++) {
-    const x0 = b * Q, stray = b === 3, N = stray ? 9 : 120
-    g.save()
-    g.beginPath(); g.rect(x0 + 2, 0, Q - 4, H); g.clip()
-    for (let i = 0; i < N; i++) {
-      const u = stray ? 0.12 + 0.76 * rnd() : (i + rnd()) / N, e = Math.abs(u * 2 - 1)
-      const end = H * (stray ? 0.7 + 0.3 * rnd() : 1 - 0.30 * e * e - 0.42 * rnd() ** 1.6), pull = 0.55 + 0.4 * rnd()
-      const xa = x0 + 10 + u * (Q - 20), xb = x0 + Q / 2 + (u - 0.5) * (Q - 20) * pull + (rnd() - 0.5) * 34
-      const v = Math.round(60 + 195 * rnd())
-      g.fillStyle = `rgb(${v},${v},${v})`
-      const w = stray ? 1.6 : 2 + 2.4 * rnd(), bow = (rnd() - 0.5) * 26, y0 = rnd() ** 2 * 90 - 4
-      g.beginPath()
-      g.moveTo(xa, y0)
-      g.bezierCurveTo(xa - w + bow, H * 0.35, xb - w - bow, H * 0.62, xb, end)
-      g.bezierCurveTo(xb + w - bow, H * 0.62, xa + w + bow, H * 0.35, xa, y0)
-      g.fill()
-    }
-    g.restore()
-  }
-  const t = new CanvasTexture(c)
-  t.flipY = false
-  t.anisotropy = 8
-  return t
-}
-
-export function createPerson({ scene, shape, cloth }: PersonParts) {
+export function createPerson({ scene, shape, cloth, faces, hair, feet, wear }: PersonParts) {
   const j = shape.joints
   const u = {
+    uFaceBoy: { value: faces[0] }, uFaceNow: { value: faces[1] }, uFaceSchool: { value: faces[2] }, uGrown: { value: 0 },
     uBeard: { value: 0 }, uYoung: { value: 0 }, uScalp: { value: new Vector3() },
     // Living face: eyelids and mouth corners move in the shader. uEye is one eye's centre and radius, uMouth the mouth's centre and half width.
-    uEye: { value: new Vector4() }, uMouth: { value: new Vector4() }, uGaze: { value: new Vector2() }, uBlink: { value: 0 }, uSmile: { value: 0 }, uLift: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 }, 
-    uKantha: { value: lotus() as Texture }, uTail: { value: 0 }, uCloth: { value: cloth },
+    uEye: { value: new Vector4() }, uMouth: { value: new Vector4() }, uGaze: { value: new Vector2() }, uBlink: { value: 0 }, uSmile: { value: 0 }, uLift: { value: 0 }, uSmirk: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uOutfit: { value: 0 }, uWipe: { value: 1 },
+    uTail: { value: 0 }, uStout: { value: 0 }, uTrained: { value: 0 }, uSchool: { value: 0 }, uTop: { value: new Color(TOP) }, uCloth: { value: cloth },
     uChest: { value: new Vector3(j.spine_03[2][1], j.neck_01[2][1], j.neck_01[2][2]) },
   }
   const wrist = Math.abs(j.hand_l[2][0]) - 0.012
   const short = lerp(Math.abs(j.upperarm_l[2][0]), Math.abs(j.lowerarm_l[2][0]), 0.72)
+  /** Under the overshirt his arm is only drawn from here on: the wrist, which shows inside the open cuff. */
+  const inside = lerp(Math.abs(j.lowerarm_l[2][0]), Math.abs(j.hand_l[2][0]), 0.7)
   const ankle = j.foot_l[2][1] - 0.02
   const knee = j.calf_l[2][1] + 0.07
   const meshes: SkinnedMesh[] = []
   scene.traverse((o) => (o as Mesh).isMesh && meshes.push(o as SkinnedMesh))
+  // The cap only lends its skinning to the hair; the scalp itself is painted dark.
+  const cap = meshes.find((m) => m.name === 'hair')!
+  cap.visible = false
+  const locks = createHair(cap, hair, u, shape.scalps)
+  const shoes = meshes.find((m) => m.name === 'shoes')!
+  const flipflops = createFeet(feet, shape.face.tones[1], shoes.skeleton)
   const shirtBottom = () => {
     const m = meshes.find((o) => o.name === 'suit')!, p = m.geometry.attributes.position, q = m.geometry.attributes.uv1
     let y = 9
@@ -121,47 +125,129 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
   u.uTail.value = shirtBottom()
   const f = shape.face
   const n3 = (v: number) => v.toFixed(5)
+  /** Where the coloured part of the eye ends, as a share of the ball. */
+  const IRIS = n3(shape.iris * 1.12)
   // Which outfit covers this height, and where its sleeves and trousers end.
+  /** The height a change of clothes has come down to. */
+  const WIPE = `mix(uChest.y + .12, ${(ankle - 0.05).toFixed(3)}, uWipe)`
+  /** The same for the overshirt, which comes down faster than the jeans. */
+  const LINE = `(uChest.y + .12 - uWipe * 2.1)`
   const CUT = /* glsl */ `
-    uniform float uOutfit, uWipe; uniform vec3 uChest;
-    float outfitAt(float y) { return y > mix(uChest.y + .12, ${(ankle - 0.05).toFixed(3)}, uWipe) ? floor(uOutfit) + 1. : floor(uOutfit); }
-    float sleeveOf(float k) { return k > 2.5 ? ${(short + 0.012).toFixed(4)} : k < .5 || k > 1.5 ? ${wrist.toFixed(4)} : ${short.toFixed(4)}; }
+    uniform float uOutfit, uWipe; uniform vec3 uChest, uTop;
+    float outfitAt(float y) { return y > ${WIPE} ? floor(uOutfit) + 1. : floor(uOutfit); }
+    /** The same for what covers his chest and arms. The last change comes down faster there, so that no blazer is left below the overshirt. On the arms one sleeve takes over from the other. */
+    float shirtAt(vec3 r) { if (uOutfit < 2.) return outfitAt(r.y); float l = ${LINE}; return r.y > l - .12 * smoothstep(1.10, .98, l) * step(abs(r.x), .25) ? 3. : 2.; }
+    /** Above zero where his neck shows: outside the round neckline of the top. */
+    float bare(vec3 r) { float x = min(abs(r.x) / .084, 1.); return r.y - uChest.y - mix(.004, -.064 + .066 * (1. - sqrt(1. - x * x)), smoothstep(-.01, .04, r.z - uChest.z)); }
+    /** The plain top: fine ribs that follow the body, and a narrow band round the neck. */
+    vec3 ribbed(vec3 r) {
+      float q = atan(r.x, r.z - .030) * .150 / .0046, seen = smoothstep(.75, .25, fwidth(q)), band = -bare(r);
+      return uTop * (1. + .10 * seen * sin(q * 6.283)) * (1. - .30 * (1. - smoothstep(.0008, .0008 + fwidth(band), abs(band - .0150))));
+    }
+    float sleeveOf(float k) {
+      if (k > 2.5) return .2820;
+      return k < .5 || k > 1.5 ? ${wrist.toFixed(4)} : ${short.toFixed(4)};
+    }
     float hemOf(float k) { return k < 1.5 ? ${knee.toFixed(4)} : ${ankle.toFixed(4)}; }`
   const rest = (s: { vertexShader: string }) =>
     (s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying vec2 vMark; varying vec2 vPart;\n#ifdef PART\nattribute vec2 uv1;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vMark = uv;\n#ifdef PART\nvPart = uv1;\n#endif'))
-  const head = 'varying vec3 vRest; varying vec2 vMark; varying vec2 vPart;'
-
-  for (const m of meshes) {
-    const s = (m.material = (m.material as MeshStandardMaterial).clone())
-    m.frustumCulled = false
-    m.castShadow = m.receiveShadow = true
-    s.metalness = 0
-    s.color.set(0xffffff)
-    s.vertexColors = true
-    if (m.name === 'body') {
-      s.roughness = 0.56
-      s.side = DoubleSide
-      s.onBeforeCompile = (p) => {
-        Object.assign(p.uniforms, u)
-        rest(p)
-        p.vertexShader = p.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec4 uEye, uMouth; uniform float uBlink, uSmile;')
-          .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
-            if (color.b > .5) {
+  const point = (k: string) => `vec3(${j[k][2].map((v: number) => v.toFixed(4)).join(', ')})`
+  /**
+   * His weight, as a rule that skin and cloth both follow. STOUT is 85 kg, classes 10 to 12; TRAINED is now, 62 to 65 kg with a V from
+   * wide shoulders to a narrow waist. The amounts were set by comparing the volume of the two bodies (portfolio-assets/scripts/weigh.py).
+   */
+  const BUILD = /* glsl */ `
+uniform float uStout, uTrained;
+// Away from the bone of the arm: \`up\` over the upper arm, \`peak\` more at its middle, \`fore\` on the forearm, nothing at the wrist.
+vec3 limb(vec3 q, float up, float peak, float fore) {
+  vec3 a = ${point('upperarm_l')}, b = ${point('lowerarm_l')}, c = ${point('hand_l')};
+  float t = dot(q - a, b - a) / dot(b - a, b - a), f = dot(q - b, c - b) / dot(c - b, c - b);
+  vec3 bone = f > 0. && t > .9 ? b + (c - b) * clamp(f, 0., 1.) : a + (b - a) * clamp(t, 0., 1.);
+  return (q - bone) * smoothstep(.185, .235, q.x) * (t < 1. ? up + peak * exp(-pow((t - .48) / .30, 2.)) : fore * (1. - smoothstep(.25, .85, f)));
+}
+vec3 trained(vec3 p) {
+  float side = p.x < 0. ? -1. : 1.; vec3 q = vec3(abs(p.x), p.yz), arm = limb(q, .13, .13, .13);
+  float ax = q.x, h = q.y - ${j.spine_03[2][1].toFixed(4)}, body = 1. - smoothstep(.185, .215, ax);
+  float waist = smoothstep(-.235, -.110, h) * (1. - smoothstep(-.090, .130, h)), back = smoothstep(-.010, .140, h) * (1. - smoothstep(.235, .310, h));
+  float hip = (1. - smoothstep(-.235, -.110, h)) * step(-.270, h);
+  q.x += min(ax, .185) * (-.135 * waist * body + .125 * back * (1. - smoothstep(.215, .420, ax))) - .075 * ax * body * hip;
+  q.z -= .070 * waist * body * (q.z - .036);
+  float pec = exp(-pow((ax - .078) / .055, 2.) - pow((h - .135) / .065, 2.)), lat = exp(-pow((ax - .105) / .060, 2.) - pow((h - .120) / .090, 2.));
+  q.z += p.z > .036 ? .016 * pec * smoothstep(.036, .090, p.z) : -.012 * lat * (1. - smoothstep(-.020, .036, p.z));
+  q += arm;
+  return vec3(q.x * side, q.yz);
+}
+vec3 stout(vec3 p) {
+  float side = p.x < 0. ? -1. : 1.; vec3 q = vec3(abs(p.x), p.yz), arm = limb(q, .24, .0, .18);
+  float ax = q.x, y = q.y, h = y - ${j.spine_03[2][1].toFixed(4)}, body = 1. - smoothstep(.185, .215, ax);
+  float belly = exp(-pow((h + .080) / .150, 2.)), chest = smoothstep(-.02, .10, h) * (1. - smoothstep(.20, .31, h)), front = smoothstep(-.02, .10, p.z);
+  if (y < .95) { vec2 c = leg(y); q.xz = c + (q.xz - c) * (1. + (.20 * smoothstep(.30, .62, y) + .09 * smoothstep(.10, .25, y)) * (1. - smoothstep(.84, .95, y))); }
+  q.x += min(ax, .185) * (.14 * belly * body + .08 * chest * (1. - smoothstep(.215, .420, ax)));
+  q.z += body * (.098 * belly * front * (1. - .55 * pow(ax / .17, 2.)) - .022 * belly * (1. - front) + .020 * chest * front * (1. - smoothstep(.10, .24, h)));
+  // A fuller neck.
+  float neck = smoothstep(.27, .33, h) * (1. - smoothstep(.40, .46, h)) * (1. - smoothstep(.080, .120, p.z)) * (1. - smoothstep(.10, .14, ax));
+  q.xz += (q.xz - vec2(0., .015)) * .08 * neck;
+  q += arm;
+  return vec3(q.x * side, q.yz);
+}
+vec3 build(vec3 p) { if (uStout > 0.) p = mix(p, stout(p), uStout); if (uTrained > 0.) p = mix(p, trained(p), uTrained); return p; }`
+  /** How the skin of the face moves. */
+  const EXPRESS = /* glsl */ `
+              // Brows ride on the skin, so lifting them moves the skin.
+              { vec3 b = (transformed - vec3(sign(transformed.x) * uEye.x, uEye.y + uEye.w * 1.25, uEye.z)) / uEye.w; transformed.y += (uLift + uSmirk * (transformed.x > 0. ? .42 : -.10)) * uEye.w * .20 * exp(-b.x * b.x * .45 - b.y * b.y * 2.6) * smoothstep(-.4, .5, b.z); }
               // Mouth corners rise into the cheeks.
               vec3 q = transformed - uMouth.xyz; float w = uMouth.w, m = abs(q.x) / w;
-              float g = (m < 1. ? m * m : exp(-pow((m - 1.) / .55, 2.))) * exp(-pow(q.y / (w * 1.05), 2.)) * smoothstep(-w * 1.6, -w * .6, q.z) * uSmile;
+              float g = (m < 1. ? m * m : exp(-pow((m - 1.) / .55, 2.))) * exp(-pow(q.y / (w * 1.05), 2.)) * smoothstep(-w * 1.6, -w * .6, q.z) * (uSmile + uSmirk * (q.x > 0. ? .46 : .06));
               transformed += vec3(sign(q.x) * .16, .30, -.10) * w * g;
               // Each lid slides over the ball, round the line through the corners of the eye.
               vec3 d = transformed - vec3(sign(transformed.x) * uEye.x, uEye.yz); float r = length(d) / uEye.w, el = degrees(atan(d.y, d.z));
               float near = (1. - smoothstep(1.16, 1.75, r)) * step(-.2 * uEye.w, d.z) * (1. - smoothstep(.85, 1.2, abs(d.x) / uEye.w));
               float shut = el > 0. ? -uBlink * 44. * smoothstep(2., 14., el) * (1. - smoothstep(38., 88., el)) : (uBlink * 9. + uSmile * 9.) * smoothstep(-4., -16., el) * (1. - smoothstep(40., 80., -el));
               float a = radians(shut * near), ca = cos(a), sa = sin(a);
-              transformed.yz += vec2(d.y * ca + d.z * sa, d.z * ca - d.y * sa) - d.yz;
+              transformed.yz += vec2(d.y * ca + d.z * sa, d.z * ca - d.y * sa) - d.yz;`
+  const head = 'varying vec3 vRest; varying vec2 vMark; varying vec2 vPart;'
+
+  for (const m of meshes) {
+    const s = (m.material = (m.material as MeshStandardMaterial).clone())
+    m.frustumCulled = false
+    m.receiveShadow = true
+    // Hair shades itself and the brow in its own colours; drawing it again for shadows halves the speed and blacks out the eyes.
+    m.castShadow = m.name !== 'hair'
+    s.metalness = 0
+    s.color.set(0xffffff)
+    s.vertexColors = true
+    if (m.name === 'body') {
+      s.roughness = 0.56
+      s.side = DoubleSide
+      s.defines = { ...s.defines, PART: '' }
+      s.onBeforeCompile = (p) => {
+        Object.assign(p.uniforms, u)
+        rest(p)
+        p.vertexShader = p.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec4 uEye, uMouth; uniform float uBlink, uSmile, uLift, uSmirk; varying vec3 vFacing; uniform vec3 uScalp;' + LEG + BUILD)
+          .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nvec3 own = normalize(objectNormal);')
+          .replace('#include <skinning_vertex>', `if (color.b > .5) {
+              // The painting already holds the small forms, so the light only needs the big one.
+              vec3 round = normalize((transformed - uScalp + vec3(0., .035, .02)) * vec3(1., .72, .92)); own = normalize(mix(own, round, .36 * smoothstep(.05, .45, vFacing.z)));
+            }
+            #include <skinning_vertex>
+            vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(own, 0.)).xyz);`)
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvFacing = objectNormal;')
+          .replace('#include <morphtarget_vertex>', /* glsl */ `#include <morphtarget_vertex>
+            if (color.b > .5) {
+              ${EXPRESS}
+              transformed = build(transformed);
+            if (uv1.x < .25) transformed += normalize(objectNormal) * .004 * uStout; // The shirt hangs clear of the trousers over a bigger waist.
+              if (uStout > 0.) { // Rounder cheeks and a softer jaw. Eyes, nose and mouth stay where they are.
+                vec3 m = transformed - uMouth.xyz; float w = uMouth.w, side = m.x < 0. ? -1. : 1., ax = abs(m.x);
+                float cheek = exp(-pow((m.y - .55 * w) / (1.9 * w), 2.)) * smoothstep(.6 * w, 2.0 * w, ax) * smoothstep(-.170, -.060, m.z);
+                float jowl = exp(-pow((m.y + 1.6 * w) / (1.2 * w), 2.)) * smoothstep(-.170, -.070, m.z);
+                transformed += uStout * w * vec3(side * (.30 * cheek + .26 * jowl * smoothstep(.2 * w, 1.5 * w, ax)), -.14 * jowl, .10 * cheek);
+              }
             }`)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
-            ${head} ${CUT} uniform float uBeard, uYoung, uLift;
+            ${head} ${CUT} uniform float uBeard, uYoung, uGrown; uniform sampler2D uFaceBoy, uFaceNow, uFaceSchool; varying vec3 vFacing;
             float soft(float d, float w) { return 1. - smoothstep(-w, w, d); }
             float hash2(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
             float value(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1., 0.)), f.x), mix(hash2(i + vec2(0., 1.)), hash2(i + vec2(1., 1.)), f.x), f.y); }
@@ -172,71 +258,85 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               return mix(smoothstep(.30, .66, n), .60, smoothstep(.5, 1.3, fwidth(s.x)));
             }
             float hairline(float a) {
-              return a < 25. ? mix(37., 36., a / 25.) : a < 48. ? mix(36., 30., (a - 25.) / 23.) : a < 62. ? mix(30., 12., (a - 48.) / 14.) : a < 78. ? mix(12., -4., (a - 62.) / 16.)
-                : a < 92. ? mix(-4., 16., (a - 78.) / 14.) : a < 112. ? mix(16., -2., (a - 92.) / 20.) : a < 140. ? mix(-2., -26., (a - 112.) / 28.) : mix(-26., -36., (a - 140.) / 40.);
+              return a < 25. ? mix(37., 36., a / 25.) : a < 46. ? mix(36., 31., (a - 25.) / 21.) : a < 58. ? mix(31., 14., (a - 46.) / 12.) : a < 72. ? mix(14., -14., (a - 58.) / 14.)
+                : a < 84. ? -14. : a < 94. ? mix(-14., 14., (a - 84.) / 10.) : a < 112. ? mix(14., -4., (a - 94.) / 18.) : a < 140. ? mix(-4., -26., (a - 112.) / 28.) : mix(-26., -36., (a - 140.) / 40.);
             }
-            float brow(vec3 r) {
-              vec2 e = vec2(abs(r.x) - ${n3(f.eye[0])}, r.y - ${n3(f.eye[1])}) / ${n3(f.r)};
-              float t = clamp((e.x + 1.0) / 2.70, 0., 1.);
-              // A relaxed brow: soft where it starts, highest past the middle, thin at the end.
-              float mid = 1.05 + .18 * uYoung + uLift * mix(.30, .20, t) + .17 * sin(min(1., t / .62) * 1.5708) - .36 * smoothstep(.60, 1., t);
-              float thick = mix(.17, .33, smoothstep(0., .28, t)) * (1. - .84 * smoothstep(.50, 1., t));
-              float body = soft(abs(e.y - mid) - thick, .17) * smoothstep(-1.15, -.50, e.x) * (1. - smoothstep(1.36, 1.76, e.x));
-              float lay = mix(1.15, -.25, smoothstep(.0, .55, t));
-              return body * mix(.72, 1., hairs(vec2(abs(r.x), r.y), lay)) * step(0., r.z);
+            /** Tilts the surface by the slope of a height, as fine relief does. */
+            vec3 relief(vec3 n, vec3 at, float h) {
+              vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
+              return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
             }
+            /** The painted chin ends a little above the modelled one: below the lip the picture is stretched to reach it. */
+            vec2 chin(vec2 q) { float d = max(0., q.y - .715); return vec2(q.x, q.y - .20 * d * smoothstep(0., .07, d)); }
+            /** Beard along the jaw and up to the ear, where the picture of his face does not reach. */
             float beard(vec3 r) {
-              float x = abs(r.x), M = ${n3(f.half)}, k = x / M, D = ${n3(f.lip[1] - f.chin)};
-              float up = (r.y - ${n3(f.top)}) / 1.14 - .0085 * smoothstep(.3, 1.1, k) + .001, low = (r.y - ${n3(f.lip[1])}) / D, back = (${n3(f.lip[2])} - r.z) / 1.14;
-              float mid = .0052 - .0030 * smoothstep(.2, .8, k) - .0085 * smoothstep(.75, 1.30, k);
-              float thick = mix(.0042, .0054, smoothstep(.04, .34, k)) * (1. - .70 * smoothstep(.60, 1.32, k));
-              float tache = soft(abs(up - mid) - thick, .0024) * (1. - smoothstep(1.12, 1.34, k)) * mix(.60, .94, smoothstep(.02, .22, k)) * step(back, .040);
-              float soul = soft(k - .10, .24) * soft(abs(low + .30) - .06, .16) * .42 * step(back, .03);
-              // Chin beard: full under the lip of the chin, thinning along the jaw up to the ear.
-              float top = -.60 + .14 * smoothstep(.7, 2.4, k) + 3.4 * max(0., back - .030) + 16. * max(0., back - .088);
-              float jaw = soft(low - top, .12 + 1.2 * max(0., back - .02)) * smoothstep(-1.55, -1.18, low - 3.6 * max(0., back - .02)) * mix(.88, .58, smoothstep(.010, .060, back)) * (1. - smoothstep(.100, .122, back));
-              float n = max(tache * mix(.70, 1., hairs(vec2(x, r.y), -.95 + .5 * smoothstep(.2, 1.2, k))), max(soul, jaw) * mix(.60, 1., hairs(vec2(x + back * .8, r.y), -1.25)));
-              return n;
+              float x = abs(r.x), D = ${n3(f.lip[1] - f.chin)}, low = (r.y - ${n3(f.lip[1])}) / D, back = (${n3(f.lip[2])} - r.z) / 1.14;
+              float under = smoothstep(-1.75, -1.15, low - 3.6 * max(0., back - .02)), over = smoothstep(.45, -.35, low - 26. * max(0., back - .058));
+              return under * over * (1. - smoothstep(.108, .126, back)) * mix(.55, .80, smoothstep(.03, .08, back)) * mix(.55, 1., hairs(vec2(x + back * .8, r.y), -1.35));
             }`)
           .replace('#include <color_fragment>', /* glsl */ `
-            float ax = abs(vRest.x), on = outfitAt(vRest.y), uSleeve = sleeveOf(on), uHem = hemOf(on);
+            float ax = abs(vRest.x), on = outfitAt(vRest.y), over = shirtAt(vRest), uSleeve = over > 2.5 ? ${inside.toFixed(4)} : sleeveOf(over), uHem = hemOf(on);
             bool face = vColor.b > .5;
             if (!face && (vRest.y > ${(j.pelvis[2][1] - 0.1).toFixed(3)} ? (ax > .125 && ax < uSleeve - .012) : vRest.y > uHem + .012)) discard;
-            vec3 skin = mix(vec3(.305, .134, .066), vec3(.440, .200, .104), uYoung);
-            float gloss = 0., dull = 0.;
+            vec3 skin = mix(vec3(${f.tones[1].map((v) => (v ** 2.2).toFixed(4)).join(', ')}), vec3(${f.tones[0].map((v) => (v ** 2.2).toFixed(4)).join(', ')}), clamp(uYoung * 1.6, 0., 1.));
+            if (!face) skin *= vec3(.62, .58, .56);
+            float gloss = 0., dull = 0., painted = 0., oily = 0., thin = 0., under = 0.;
             if (face) {
-              vec3 e = (vec3(ax, vRest.yz) - vec3(${f.eye.map(n3).join(', ')})) / ${n3(f.r)};
-              float d = length(e);
-              // Warmer where blood runs close to the surface, deeper round the eyes.
-              float cheek = 1. - smoothstep(0., .034, length((vec3(ax, vRest.yz) - vec3(.047, ${n3(f.tip[1] + 0.004)}, .128)) * vec3(1., 1.15, .6)));
-              float nose = 1. - smoothstep(0., .019, length(vRest - vec3(${f.tip.map(n3).join(', ')})));
-              skin = mix(skin, skin * vec3(1.22, .80, .74), cheek * mix(.75, .45, uBeard) + nose * .45);
-              float hairy = 0.;
-              skin *= 1. - .10 * smoothstep(1.95, 1.05, d);
-              float over = smoothstep(-.10, .22, e.y);
-              skin *= 1. - .16 * over * soft(abs(d - 1.30) - .035, .055) * smoothstep(1.2, .5, abs(e.x));
-              skin = mix(skin, vec3(.012, .008, .007), (1. - smoothstep(1.035, 1.115, d)) * mix(.42, .96, over) * step(0., e.z));
-              // Lips: two soft masses, darker along the edge, with a dry shine on the lower one.
-              float lip = vColor.r;
-              skin = mix(skin, vec3(.250, .082, .056), smoothstep(.12, .75, lip) * .85);
-              // The line where the lips meet, carried out into the corners of the smile.
-              skin *= 1. - .55 * smoothstep(.62, .95, 1. - abs(vRest.y - ${n3((f.top + f.lip[1]) / 2)}) / .0016) * step(.4, lip) * 0.;
-              gloss = smoothstep(.5, 1., lip) * step(vRest.y, ${n3((f.top + f.lip[1]) / 2)});
-              { float b = clamp(brow(vRest) * 1.05, 0., .96); skin = mix(skin, vec3(.020, .012, .009), b); hairy = max(b, beard(vRest) * uBeard); }
-              skin = mix(skin, vec3(.018, .012, .011), clamp(beard(vRest) * uBeard, 0., .93));
+              float hairy = beard(vRest) * uBeard * .10;
+              skin = mix(skin, vec3(.020, .013, .011), clamp(hairy, 0., .9));
+              // His own face, lifted from his avatar pictures: the boy, the schoolboy, the man. Never two eye shapes at once.
+              vec4 a = texture2D(uFaceBoy, vPart), b = mix(texture2D(uFaceSchool, vMark), texture2D(uFaceNow, chin(vMark)), uBeard), pic = mix(a, b, uGrown);
+              painted = pic.a * smoothstep(.12, .50, vFacing.z) * step(.0, vRest.z);
+              skin = mix(skin, pic.rgb, painted);
+              // The picture is already lit once; the scene must not brighten it a second time.
+              skin = pow(skin, vec3(1.06)) * .74;
+              hairy = max(hairy * (1. - painted), painted * smoothstep(.075, .02, dot(pic.rgb, vec3(.33))));
+              // Blood nearer the surface at the nose, cheeks and ears; a little unevenness everywhere.
+              vec2 fq = vRest.xy / ${n3(f.eye[0])}; float mid = ${n3(f.tip[1] / f.eye[0])}, ear = smoothstep(2.05, 2.35, abs(fq.x));
+              float flush = max(max(exp(-dot(vec2(fq.x, (fq.y - mid) * 1.1), vec2(fq.x, (fq.y - mid) * 1.1)) * 4.), .8 * exp(-pow((abs(fq.x) - 1.15) * 1.9, 2.) - pow((fq.y - mid - .10) * 2.1, 2.))), ear);
+              skin *= mix(vec3(1.), vec3(1.10, .93, .90), flush * .75) * (1. + .10 * (value(vRest.xy * 210. + vRest.z * 90.) - .5) + .07 * (value(vRest.xy * 900.) - .5));
+              // Bone under the cheek and along the jaw.
+              float cheek = exp(-pow((abs(fq.x) - 1.42) * 2.4, 2.) - pow((fq.y - mid + .50 - (abs(fq.x) - 1.42) * .9) * 2.5, 2.)); skin *= 1. - .20 * cheek * (1. - .6 * uYoung);
+              skin *= 1. + .13 * exp(-pow((abs(fq.x) - 1.38) * 2.6, 2.) - pow((fq.y - mid - .34) * 3.6, 2.));
+              oily = max(exp(-pow(fq.x * 3.2, 2.)) * smoothstep(mid - .35, mid + .1, fq.y), exp(-pow((abs(fq.x) - 1.3) * 2.4, 2.) - pow((fq.y - mid - .36) * 3., 2.)));
+              thin = ear;
+              gloss = smoothstep(.5, 1., vColor.r) * step(vRest.y, ${n3((f.top + f.lip[1]) / 2)}) * .7;
               dull = hairy;
               vec3 s = normalize(vRest - vec3(0., ${n3(f.scalp[1])}, ${n3(f.scalp[2])}));
               float el = degrees(asin(s.y)), az = degrees(atan(abs(s.x), s.z));
-              float scalp = smoothstep(-3., 4., el - hairline(az));
+              float scalp = smoothstep(-2.5, 6.5, el - hairline(az) + 5. * (hairs(vec2(az * .0019, vRest.y), -1.45) - .5) - 3. * smoothstep(66., 74., az) * (1. - smoothstep(84., 92., az)));
               skin = mix(skin, vec3(.011, .008, .007), scalp * .97);
               dull = max(dull, scalp);
             }
-            skin *= mix(vec3(.46, .30, .26), vec3(1.), smoothstep(.0, .72, vColor.g));
+            skin *= mix(mix(vec3(.46, .30, .26), vec3(1.), smoothstep(.0, .72, vColor.g)), vec3(1.), painted * .75);
+            { // Inside the open front of the old shirt, the top carries on up to its round neckline.
+              float neck = bare(vRest), on3 = step(2.5, on) * step(neck, 0.) * step(ax, .2);
+              if (on3 > .5 && ax > .105) discard; // under the overshirt
+              if (on3 > .5) { skin = ribbed(vRest) * mix(.45, 1., smoothstep(.0, .8, vColor.g)); dull = 1.; gloss = oily = 0.; }
+              else if (on > 2.5 && neck > 0. && ax < .2) skin *= mix(.55, 1., smoothstep(.0, .012, neck));
+            }
+            { // The jaw keeps its own shade: darkest just beneath the chin, gone again lower on the neck.
+              float below = ${n3(f.chin + 0.010)} - vRest.y, front = smoothstep(${n3(j.neck_01[2][2] - 0.02)}, ${n3(j.neck_01[2][2] + 0.03)}, vRest.z);
+              under = max(smoothstep(.10, .80, -vFacing.y), smoothstep(-.002, .012, below)) * (1. - smoothstep(.030, .075, below)) * front * (1. - uYoung) * step(ax, .1) * (on > 2.5 ? step(0., bare(vRest)) : 1.);
+              skin *= mix(vec3(1.), vec3(.56, .47, .44), under); }
             diffuseColor.rgb = skin;`)
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .34, gloss), .95, dull);')
+          .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+            if (vColor.b > .5) { // Pores: only where the camera is near enough to see them.
+              float near = 1. - smoothstep(.0002, .0009, fwidth(vRest.x) + fwidth(vRest.y));
+              if (near > 0.) normal = relief(normal, -vViewPosition, near * .00010 * (value(vRest.xy * 1500. + vRest.z * 700.) * .6 + value(vRest.yx * 2900.) * .4));
+            }`)
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, .47, oily), .30, gloss), .95, dull) + (vColor.b > .5 ? .16 * (value(vRest.xy * 2300.) - .5) : 0.);')
           .replace('#include <opaque_fragment>', /* glsl */ `
-            { float rim = 1. - abs(dot(normal, normalize(vViewPosition)));
-              outgoingLight += diffuseColor.rgb * (vec3(.62, .30, .20) * pow(rim, 2.2) + vec3(.10, .025, .010)) * smoothstep(.1, .8, vColor.g); }
+            { vec3 V = normalize(vViewPosition); float rim = 1. - abs(dot(normal, V)), airy = smoothstep(.1, .8, vColor.g);
+              outgoingLight += diffuseColor.rgb * (vec3(.50, .34, .28) * (1. - under) * pow(rim, 2.2) + vec3(.05, .024, .014)) * airy;
+              // Light goes a little way into skin and comes out redder: past the edge of shade, and right through an ear.
+              #if NUM_DIR_LIGHTS > 0
+              for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+                vec3 L = directionalLights[i].direction; float d = dot(normal, L), edge = smoothstep(-.50, .02, d) * (1. - smoothstep(.02, .55, d));
+                outgoingLight += diffuseColor.rgb * directionalLights[i].color * (vec3(.066, .019, .008) * edge * airy * (1. - dull) + vec3(.17, .036, .014) * thin * (.25 + pow(max(0., dot(V, -L)), 2.)));
+              }
+              #endif
+            }
             #include <opaque_fragment>`)
       }
     } else if (m.name === 'suit') {
@@ -244,13 +344,28 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
       s.side = DoubleSide
       s.normalMap = cloth
       s.defines = { ...s.defines, PART: '' }
+      tipping(m.geometry)
       s.onBeforeCompile = (p) => {
         Object.assign(p.uniforms, u)
         rest(p)
+        // The shirt lies a little lower on the shoulders, clear of the scarf round his neck.
+        p.vertexShader = p.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uOutfit; uniform vec3 uChest; attribute vec2 tip; varying vec2 vTip;' + LEG + BUILD)
+          .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvTip = tip;\nif (uOutfit > 2.9 && uv1.x < .25) transformed -= normalize(objectNormal) * .010 * smoothstep(-.045, -.010, transformed.y - uChest.y) * smoothstep(.150, .110, abs(transformed.x));' + /* glsl */ `
+            // The plain top lies close under the overshirt; at the waist it turns into the waistband.
+            if (uv1.x < .25) transformed -= normalize(vec3(position.x, 0., position.z)) * smoothstep(2.20, 2.28, uOutfit) * (.006 + .009 * smoothstep(.040, .085, abs(position.x)) * smoothstep(.950, .985, position.y));
+            transformed = build(transformed);
+            // Straight-fit jeans: from the thigh to the hem the leg keeps one width instead of following the calf.
+            if (uv1.x > .25 && uv1.x < .75) {
+              float y = transformed.y, cut = smoothstep(2.4, 2.95, uOutfit) * (1. - smoothstep(.56, .74, y)); vec2 c = leg(y), side = vec2(transformed.x < 0. ? -1. : 1., 1.);
+              vec2 q = transformed.xz * side - c; float slim = mix(1.36, 1.10, smoothstep(.10, .60, y));
+              transformed.xz = (c + q * mix(vec2(1.), vec2(slim, 1. + (slim - 1.) * .62), cut)) * side;
+            }`)
         p.fragmentShader = p.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
             ${head}
-            ${CUT} uniform float uTail; uniform sampler2D uKantha;
+            ${CUT} uniform float uTail; varying vec2 vTip;
+            ${LEG}
             float hash1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
             const vec3 RED = vec3(.315, .010, .024), CREAM = vec3(.74, .67, .53);
             float line(float d, float w) { float a = max(fwidth(d), 1e-5); return 1. - smoothstep(w - a, w + a, abs(d)); }
@@ -260,35 +375,63 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
               float row = floor(q.y / .0085); vec2 f = vec2(fract((q.x + hash1(row) * .01) / .0105), fract(q.y / .0085));
               return smoothstep(.62, .52, f.x) * smoothstep(.08, .16, f.x) * smoothstep(.17, .08, abs(f.y - .5)) * (1. - smoothstep(.25, .7, fwidth(q.y) / .0085));
             }
-            /** Nested diamonds and small marks, scattered like a block print. Returns 0 to 1. */
-            float print(vec2 q) {
-              q /= .030; vec2 cell = floor(q), g = fract(q) - .5; float r = hash1(cell.x * 7. + cell.y * 31.), a = (hash1(r * 50.) - .5) * 1.1;
-              g = mat2(cos(a), sin(a), -sin(a), cos(a)) * (g - vec2(hash1(r * 9.) - .5, hash1(r * 23.) - .5) * .14);
-              float d = abs(g.x) * 1.12 + abs(g.y), w = max(fwidth(q.x), fwidth(q.y)) * .9;
-              float rings = d < .40 ? smoothstep(.10 - w, .10 + w, abs(fract(d / .155 + .1) - .5) * .5 + .02) : 0.;
-              float dash = step(max(abs(g.x) - .05, abs(g.y) - .30), 0.) + step(max(abs(g.x - .16) - .04, abs(g.y + .1) - .16), 0.);
-              return mix(r < .62 ? rings : dash, .30, smoothstep(.10, .40, w));
-            }
-            /** Printed charcoal shirt worn open over a navy polo; collar tipped in white and red. */
-            vec3 casual(float collar, float front, float cut) {
-              float ax = abs(vRest.x), y = vRest.y, h = y - uChest.x;
-              vec3 navy = vec3(.0140, .0185, .0400), coal = vec3(.0220, .0235, .0320);
-              if (collar > .5) {
-                return navy * 1.15;
+            /** How far a place is below the upper edge of the jeans; the top is tucked in there. */
+            float waist(vec3 r) { return .951 - .015 * clamp((r.z - .02) / .10, -1., 1.) - r.y; }
+            /** Sewing thread: short stitches along a seam. d is the distance from the seam, t the way along it. */
+            float thread(float d, float t) { float a = fwidth(t) / .0052; return line(d, .00085) * mix(smoothstep(.0, .12, abs(fract(t / .0052) - .5) - .12), .7, smoothstep(.3, .8, a)); }
+            /** Washed blue straight-fit jeans: twill, double-sewn side seams, scooped front pockets, a coin pocket, patch pockets behind, copper rivets. */
+            vec3 jeans() {
+              float ax = abs(vRest.x), y = vRest.y; vec2 c0 = leg(y), q = vec2(ax, vRest.z) - c0;
+              float turn = atan(q.y, q.x), s = turn * .088, back = step(q.y, 0.); // s: 0 at the outer seam, positive to the front.
+              vec3 sew = vec3(.470, .245, .085), rivet = vec3(.42, .185, .080);
+              vec2 tw = vec2(s + y, y) / .0026; float seen = smoothstep(.9, .3, max(fwidth(tw.x), fwidth(tw.y)));
+              // Blue warp over white weft: the slanted line of the twill, with uneven yarns running down the leg.
+              float yarn = (hash1(floor(s / .0014) + 17.) - .5) * smoothstep(1., .3, fwidth(s) / .0014);
+              vec3 c = vec3(.053, .094, .176) * (1. + .30 * seen * sin(tw.x * 6.283) + .22 * yarn);
+              // Washed paler down the front of the thigh, on the knee and along the seams.
+              float worn = smoothstep(.080, .0, abs(s - .13)) * (1. - back) * smoothstep(.30, .50, y) * smoothstep(.88, .70, y) * .75 + smoothstep(.10, .0, abs(s + .13)) * back * smoothstep(.62, .76, y) * .45;
+              c = mix(c, vec3(.165, .232, .340) * (1. + .16 * seen * sin(tw.x * 6.283) + .14 * yarn), worn * .62);
+              float mark = 0., dark = 0., stud = 0.;
+              // Outer and inner side seams.
+              float in_ = (3.14159 - abs(turn)) * .088;
+              dark = max(dark, max(line(s, .0010) , line(in_, .0010) * step(y, .77)) * step(y, .885));
+              mark = max(mark, max(thread(s + .0045, y), thread(s + .0100, y)));
+              mark = max(mark, thread(in_ - .0045, y) * step(y, .77));
+              if (back < .5) {
+                // Front pocket: the opening scoops from the side seam up to the waistband.
+                float f = max(s, 0.) / .078, yc = .800 + .165 * pow(f, 2.1), slope = .165 * 2.1 * pow(f, 1.1) / .078, d = (y - yc) / sqrt(1. + slope * slope), way = s + y;
+                if (s > 0. && s < .080) {
+                  c *= 1. - .34 * smoothstep(.016, .0, d) * step(0., d);
+                  dark = max(dark, line(d, .0012));
+                  mark = max(mark, max(thread(d + .0050, way), thread(d + .0110, way)));
+                  // Coin pocket, on his right hip only.
+                  if (vRest.x < 0. && d > .004) { float e = y - .868; dark = max(dark, line(e, .0010) * step(s, .060)); mark = max(mark, thread(e + .0045, s) * step(s, .060)); }
+                }
+                stud = max(stud, 1. - smoothstep(.0036, .0044, length(vec2(s - .0075, y - .797))));
+                // The fly, sewn in a J.
+                vec2 j = vec2(vRest.x, y - .835); float curve = j.y > 0. ? j.x - .034 : length(j * vec2(1., .8)) - .034;
+                dark = max(dark, line(vRest.x, .0011) * step(.785, y));
+                mark = max(mark, max(thread(curve, y), thread(curve + .0055, y)) * step(0., vRest.x) * step(ax, .05));
+              } else {
+                // Patch pocket: five sides, sewn twice round, with a turned top edge.
+                vec2 p = vec2(ax - .096, y - .822); float w = .058 + .07 * p.y;
+                float d = max(max(abs(p.x) - w, p.y - .060), -(p.y + .076 - abs(p.x) * .34) * .947), along = abs(p.x) > w - .012 ? p.y : p.x;
+                if (d < .012) {
+                  c *= d < 0. ? 1.045 : 1. - .26 * smoothstep(.007, .0, d);
+                  dark = max(dark, line(d, .0011));
+                  mark = max(mark, max(thread(d + .0042, along), thread(d + .0098, along) * step(p.y, .050)));
+                  mark = max(mark, thread(p.y - .044, p.x) * step(d, -.004));
+                  stud = max(stud, 1. - smoothstep(.0034, .0042, length(vec2(abs(p.x) - w + .0075, p.y - .0525))));
+                }
               }
-              float open = mix(.030, .074, smoothstep(.17, -.16, h));
-              if (front > .5 && ax < open) {
-                vec3 c = navy * mix(.45, 1., smoothstep(.0, .020, open - ax)) * (.92 + .16 * running(vRest.xy * 1.4));
-                c *= 1. - .5 * line(ax - .0155, .0009) * step(h, .16) * step(.02, h);
-                c = mix(c, vec3(.05, .055, .075), smoothstep(.0062, .0050, length(vec2(vRest.x, fract(h / .052) * .052 - .026))) * step(h, .16) * step(.02, h));
-                return c;
+              { // Waistband: a turned strip with loops, sewn along both edges.
+                float w = waist(vRest), along = turn * .088; dark = max(dark, line(w - .034, .0011)); mark = max(mark, max(thread(w - .0040, along), thread(w - .0300, along)) );
+                if (w > .034) c *= 1. - .22 * smoothstep(.041, .034, w);
               }
-              vec2 q = ax > .18 ? vec2(vRest.z * 1.0, ax) : vec2(vRest.x + (front > .5 ? 0. : .5), y);
-              vec3 c = mix(coal, vec3(.120, .122, .138), print(q) * (.72 + .28 * hash1(floor(q.x * 900.) + floor(q.y * 900.) * 7.)));
-              if (front > .5 && ax < .2 && ax < open + .013) c = coal * (1. - .5 * line(ax - open - .012, .0009));
-              float d = ax > .18 ? cut - ax : y - uTail;
-              if (d < .026) c = coal * .9 * (1. - .22 * step(.5, fract((ax > .18 ? vRest.z : vRest.x) / .0052)));
-              return c;
+              float h = y - hemOf(3.); mark = max(mark, thread(h - .0165, turn * .088)); 
+              c = mix(c, vec3(.150, .215, .330), smoothstep(.0085, .002, abs(s)) * .35 * step(y, .80)); c *= 1. - .55 * dark;
+              c = mix(c, sew, mark * .85);
+              return mix(c, rivet, stud);
             }
             vec3 dress(float k, float shirt, float collar, float uSleeve) {
               float ax = abs(vRest.x), y = vRest.y, front = step(uChest.z, vRest.z);
@@ -339,14 +482,19 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
                 if (ax > uSleeve - .013) c = white;
                 return c;
               }
-              if (!top) return vec3(.0165, .0170, .0205) * (1. + .55 * smoothstep(.075, .0, abs(ax - .10)) * step(${(j.calf_l[2][1]).toFixed(3)}, y));
-              return casual(collar, front, uSleeve);
+              if (!top) return jeans();
+              // Below the waist line the same surface is the waistband, so the edge between them is one clean line.
+              float w = waist(vRest); if (w > 0.) return outfitAt(vRest.y) > 2.5 ? jeans() : vec3(.285, .285, .290);
+              return ribbed(vRest) * (1. - .55 * smoothstep(-.007, 0., w));
             }`)
           .replace('#include <color_fragment>', /* glsl */ `
             float shirt = step(vPart.x, .25), trouser = step(.25, vPart.x) * step(vPart.x, .75), collar = step(.75, vPart.x);
-            float ax = abs(vRest.x), k = outfitAt(vRest.y), uSleeve = sleeveOf(k), uHem = hemOf(k);
+            float ax = abs(vRest.x), k = trouser > .5 ? outfitAt(vRest.y) : shirtAt(vRest), uSleeve = sleeveOf(k), uHem = hemOf(k);
             if (shirt > .5 && ax > uSleeve) discard;
-            if (collar > .5 && k < .5) discard;
+            if (collar > .5 && (k < .5 || k > 2.5)) discard;
+            // The top ends at its neckline. Only what the open front shows of it is drawn.
+            if (shirt > .5 && k > 2.5 && (bare(vRest) > 0. || waist(vRest) > .037 || (vRest.y > (ax > .118 ? .978 : 1.) && (vRest.z < .03 || ax > .118)))) discard;
+            if (trouser > .5 && uOutfit > 2. && shirtAt(vRest) > 2.5 && waist(vRest) < .022) discard;
             if (trouser > .5 && vRest.y < uHem) discard;
             vec3 c = dress(k, shirt, collar, uSleeve);
             float ao = texture2D(normalMap, vMark).b;
@@ -362,52 +510,6 @@ export function createPerson({ scene, shape, cloth }: PersonParts) {
             normal = normalize(tbn * fold);`)
           .replace('#include <opaque_fragment>', `{ float rim = 1. - abs(dot(normal, normalize(vViewPosition))); outgoingLight += (diffuseColor.rgb * .55 + .010) * pow(rim, 2.6); }\n#include <opaque_fragment>`)
       }
-    } else if (m.name === 'hair') {
-      s.roughness = 0.78
-      s.side = DoubleSide
-      s.map = strandSheet()
-      s.alphaTest = 0.38
-      s.alphaToCoverage = true
-      s.onBeforeCompile = (p) => {
-        rest(p)
-        Object.assign(p.uniforms, { uYoung: u.uYoung, uScalp: u.uScalp, uTime: u.uTime, uWind: u.uWind })
-        // Light the hair as soft volume: each thin sheet borrows half its direction from the head beneath it.
-        p.vertexShader = p.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uScalp; uniform float uTime, uWind; attribute vec2 uv1; varying vec3 vAlong;')
-          .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nvec3 own = normalize(objectNormal);')
-          .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvec3 away = normalize(transformed - uScalp); if (dot(own, away) < 0.) own = -own; own = normalize(mix(own, away, .42));\n{ float free = color.r * uv.y * uv.y; vec3 h = transformed * 26.; transformed += free * (vec3(sin(uTime * 2.1 + h.y + h.z), .5 * sin(uTime * 2.7 + h.x), sin(uTime * 1.7 + h.x + h.y)) * (.0022 + .0030 * uWind) + vec3(0., .010, -.026) * uWind); }')
-          .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(own, 0.)).xyz);
-            vec2 o2 = uv1 * 2. - 1.; vec3 al = vec3(o2, 1. - abs(o2.x) - abs(o2.y)); if (al.z < 0.) al.xy = (1. - abs(al.yx)) * vec2(al.x >= 0. ? 1. : -1., al.y >= 0. ? 1. : -1.);
-            vAlong = normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix * vec4(al, 0.)).xyz;`)
-        p.fragmentShader = p.fragmentShader
-          .replace('#include <common>', `#include <common>\n${head} uniform float uYoung; varying vec3 vAlong;`)
-          .replace('#include <map_fragment>', '')
-          .replace('#include <color_fragment>', /* glsl */ `
-            vec4 st = texture2D(map, vMark);
-            float cap = 1. - step(.5, vColor.r), along = vMark.y, open = smoothstep(.02, .60, vColor.g);
-            vec3 c = mix(vec3(.0075, .0046, .0034), vec3(.0320, .0172, .0108), clamp(.18 + .42 * smoothstep(.1, 1., along) + (st.r - .5) * .55, 0., 1.)) * vColor.b;
-            c *= mix(vec3(1.), vec3(.50, .56, .64), min(1., uYoung * 1.6)) * mix(.20, 1.15, open);
-            diffuseColor.rgb = mix(c, vec3(.0070, .0048, .0040), cap);
-            // Far away the gaps between hairs are smaller than a pixel, so only the tips stay ragged.
-            float far = smoothstep(.012, .035, fwidth(vMark.x)) * (1. - smoothstep(.55, .85, along));
-            diffuseColor.a = max(mix(st.a, 1., cap), far);`)
-          .replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal); { vec3 V = normalize(vViewPosition); normal = normalize(normal + V * max(0., .30 - dot(normal, V))); } vec3 nonPerturbedNormal = normal;`)
-          .replace('#include <opaque_fragment>', /* glsl */ `
-            outgoingLight -= totalSpecular * .92;
-            { // Light glances off hair in bands that run across the strands.
-              vec3 T = normalize(vAlong);
-              T = normalize(T + normal * ((st.r - .5) * .42 - .08)); vec3 V = normalize(vViewPosition);
-              #if NUM_DIR_LIGHTS > 0
-              for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
-                vec3 L = directionalLights[i].direction, H = normalize(L + V);
-                float th = dot(T, H), s0 = max(0., 1. - th * th), lit = smoothstep(-.1, .7, dot(normal, L));
-                outgoingLight += directionalLights[i].color * lit * open * (1. - cap) * (vec3(.020, .0155, .0125) * pow(s0, 40.) * (.25 + st.r) + vec3(.022, .0112, .0063) * pow(s0, 7.)) * mix(1., .45, min(1., uYoung * 1.6));
-              }
-              #endif
-            }
-            #include <opaque_fragment>`)
-      }
     } else if (m.name === 'shoes') {
       s.roughness = 0.6
       s.onBeforeCompile = (p) => {
@@ -417,14 +519,14 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
           .replace('#include <common>', `#include <common>\n${head} uniform float uOutfit;`)
           .replace('#include <color_fragment>', /* glsl */ `
             float sole = step(vRest.y, .021), sock = step(${(j.foot_l[2][1] + 0.012).toFixed(3)}, vRest.y);
-            bool school = uOutfit > .6 && uOutfit < 2.5;
+            bool school = uOutfit > .6 && uOutfit < 2.95;
             bool heel = vRest.z < ${(j.foot_l[2][2] - 0.018).toFixed(3)};
             vec3 shoe = school ? vec3(.016) : uOutfit < 1. || heel ? vec3(.30, .012, .028) : vec3(.72, .70, .66);
             diffuseColor.rgb = sock > .5 ? (school ? vec3(.018, .028, .070) : vec3(.76, .75, .72)) : sole > .5 ? (school ? vec3(.010) : vec3(.80, .78, .73)) : shoe;`)
       }
     } else {
       // Eyes: wet, shaded by the lid above, with one small window of light.
-      s.roughness = 0.12
+      s.roughness = 0.07
       s.onBeforeCompile = (p) => {
         rest(p)
         // Each ball turns in its socket, so he can meet your eyes.
@@ -439,12 +541,31 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
           .replace('#include <common>', `#include <common>\n${head}`)
           .replace('#include <color_fragment>', /* glsl */ `
             #include <color_fragment>
+            diffuseColor.rgb *= vec3(.80, .74, .68);
             vec3 e = (vec3(vRest.x - sign(vRest.x) * ${n3(f.eye[0])}, vRest.y - ${n3(f.eye[1])}, vRest.z - ${n3(f.eye[2])})) / ${n3(f.r)};
             diffuseColor.rgb *= mix(1., .38, smoothstep(.16, .62, e.y)) * mix(1., .60, smoothstep(.50, .98, abs(e.x)));
-            float iris = length(e.xy); if (diffuseColor.r < .30 && iris > .24) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.215, .078, .024), smoothstep(.22, -.42, e.y) * smoothstep(.62, .40, iris) * .75);`)
-          .replace('#include <opaque_fragment>', `outgoingLight += vec3(1., .97, .92) * ((1. - smoothstep(.085, .115, length(e.xy - vec2(.16, .21)))) * 1.1 + (1. - smoothstep(.03, .06, length(e.xy + vec2(.17, .20)))) * .28);\n#include <opaque_fragment>`)
+            { // Iris: dark rim, fine spokes, warmer where light pools at the bottom.
+              float iris = length(e.xy), edge = fwidth(iris) + .008, a = atan(e.y, e.x), R0 = ${IRIS}, k = iris / R0;
+              float spokes = .5 + .28 * sin(a * 23. + sin(a * 5.) * 2.) + .22 * sin(a * 41. + 1.7);
+              vec3 brown = mix(vec3(.040, .014, .006), vec3(.180, .066, .022), smoothstep(.95, .45, k) * (.55 + .45 * spokes)) * mix(.55, 1.45, smoothstep(.20, -.32, e.y / R0 * .4));
+              brown *= 1. - .82 * smoothstep(.78, 1., k); brown = mix(vec3(.0035), brown, smoothstep(.40 - edge, .40 + edge + .03, k));
+              vec3 white = vec3(.60, .545, .50) * mix(vec3(1.), vec3(.86, .60, .54), smoothstep(.55, .95, abs(e.x))) * mix(1., .34, smoothstep(.10, .58, e.y)) * mix(1., .70, smoothstep(.55, .98, abs(e.x)));
+              diffuseColor.rgb = mix(brown * mix(1., .45, smoothstep(.10, .50, e.y)), white, smoothstep(R0 - edge, R0 + edge + .012, iris)); }`)
+          .replace('#include <opaque_fragment>', `{ vec2 w = abs(e.xy - vec2(.115, .125)) - vec2(.038, .046); float pane = 1. - smoothstep(.010, .030, length(max(w, 0.))); outgoingLight += vec3(1., .97, .92) * (pane * 1.15 + (1. - smoothstep(.02, .045, length(e.xy + vec2(.13, .15)))) * .32) + vec3(.10, .085, .07) * smoothstep(.30, .36, length(e.xy)) * 0.; }\n#include <opaque_fragment>`)
       }
     }
+  }
+
+  /** Sewn when he is first about to wear it. */
+  let shirt: SkinnedMesh | null = null, dress = (_: Object3D) => {}
+  const sew = () => {
+    if (shirt || !wear.overshirt || !wear.cord) return false
+    const suit = meshes.find((m) => m.name === 'suit')!
+    shirt = createOvershirt(wear.overshirt, wear.cord, suit.skeleton, u, LEG + BUILD, LINE)
+    shirt.visible = false
+    suit.parent!.add(shirt)
+    dress(shirt)
+    return true
   }
 
   const M = new Matrix4()
@@ -457,7 +578,11 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
     scene, meshes, kurta: shape.kurta,
     neck: new Vector3(...j.neck_01[2]),
     /** Hangs something on the chest, given in the resting body's own space. */
-    wear(o: Object3D) { meshes[0].skeleton.bones[spine].add(o); o.matrixAutoUpdate = false; worn.push(o) },
+    wear(o: Object3D) { meshes[0].skeleton.bones[spine].add(o); o.matrixAutoUpdate = false; o.matrix.copy(meshes[0].skeleton.boneInverses[spine]); worn.push(o) },
+    /** `dress` finishes every head of hair that is grown later; `grow` makes the next one and says whether it did. */
+    hair: locks,
+    /** Makes the overshirt, if its data has come and it is not made yet; `onSew` says what to do with it then. */
+    sew, onSew(f: (o: Object3D) => void) { dress = f },
     size: (age: number) => { const w = weights(clamp(age, 0, 2)); return shape.size[0] * w[0] + shape.size[1] * w[1] + shape.size[2] * w[2] },
     /** Joint positions at an age, in the model's own space. */
     joint: (name: string, age: number, out: Vector3) => blend(j[name], weights(clamp(age, 0, 2)), out),
@@ -465,13 +590,13 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
     /** Reshapes skin, clothes, hair and skeleton. `turn` holds each bone's resting orientation. */
     live(life: Life, turn: Record<string, Quaternion>) {
       const w = weights(clamp(life.age, 0, 2))
-      const h = weights(clamp(life.hair, 0, 2))
+      const o = clamp(life.outfit, 0, 2.9999)
+      locks.show(w, clamp(life.hair, 0, 2))
       for (const m of meshes) {
-        const i = m.morphTargetInfluences!
-        // The head keeps its own age; only the locks follow the length of the hair.
-        const v = m.name === 'hair' ? h : w
-        i[0] = v[0]
-        i[1] = v[1]
+        const i = m.morphTargetInfluences
+        if (!i?.length) continue
+        i[0] = w[0]
+        i[1] = w[1]
       }
       if (life.age !== bound) {
         bound = life.age
@@ -481,19 +606,30 @@ vNormal = normalize(normalMatrix * (bindMatrixInverse * (skinWeight.x * boneMatX
         for (const o of worn) o.matrix.copy(meshes[0].skeleton.boneInverses[spine])
       }
       u.uBeard.value = life.beard
-      blend(shape.scalps, h, u.uScalp.value)
+      u.uGrown.value = smooth(1.14, 1.28, life.age)
+      blend(shape.scalps, w, u.uScalp.value)
       const mix4 = (f: (i: number) => number) => f(0) * w[0] + f(1) * w[1] + f(2) * w[2]
       u.uMouth.value.set(0, mix4((i) => shape.mouths[i][1]), mix4((i) => shape.mouths[i][2]), mix4((i) => shape.mouths[i][3]))
       u.uEye.value.set(mix4((i) => Math.abs(shape.eye[i][0][0])), mix4((i) => shape.eye[i][0][1]), mix4((i) => shape.eye[i][0][2]), mix4((i) => shape.balls[i]))
       u.uYoung.value = w[0] + w[1] * 0.35
-      const o = clamp(life.outfit, 0, 2.9999)
       u.uOutfit.value = o
+      u.uStout.value = life.stout
+      u.uTrained.value = life.trained
       u.uWipe.value = o % 1
+      u.uSchool.value = w[0] + w[1]
+      if (o > 2 && !shirt) sew()
+      if (shirt) shirt.visible = o > 2
+      // Flip-flops take the place of shoes at the moment the new trousers have come down to the ankle.
+      shoes.visible = o < 2.94
+      for (const f of flipflops) f.visible = !shoes.visible
     },
     /** Eyelids, smile and wind in the hair; all run from 0 to 1. */
     face(blink: number, smile: number, wind: number, time: number, lift = 0) {
       u.uLift.value = lift
-      u.uBlink.value = blink
+      // Grown, he looks out from under relaxed lids and smiles a little more on one side.
+      const calm = smooth(1.5, 2, bound)
+      u.uSmirk.value = calm
+      u.uBlink.value = Math.max(blink, 0.02 * calm * (1 - lift))
       u.uSmile.value = smile
       u.uWind.value = wind
       u.uTime.value = time

@@ -1,0 +1,167 @@
+---
+// Artora: so near to the bag that the page is its cloth. Threads carry the drawings.
+import Picture from '../Picture.astro'
+import Facts from './Facts.astro'
+import { lead, sections } from './parts'
+import type { Project } from '../../data/projects'
+interface Props { project: Project }
+const { project } = Astro.props
+const get = sections(project)
+const [letter, upi, once] = get('Key decisions').body.map(lead)
+const steps = ['Request: the customer describes the design.', 'Quote: June sends a sketch and a price.', 'Payment: the customer pays half in advance.', 'Production: each painting stage can be tracked.']
+---
+<div class="arrive cloth">
+  <Picture name="cloth" width={1920} height={900} tall={{ name: 'cloth-tall', width: 900, height: 1500 }} first />
+  <div class="wrap words">
+    <h1>{project.name}</h1>
+    <p class="line">{project.line}</p>
+  </div>
+  <div class="wrap hill"><Facts project={project} /></div>
+</div>
+
+<div class="wrap">
+  <section class="brief">
+    <h2>Brief</h2>
+    <p class="big">{get('Brief').body[0]}</p>
+  </section>
+</div>
+
+<section class="line-up" aria-labelledby="letter">
+  <div class="wrap head">
+    <h2 id="letter">{letter[0]}.</h2>
+    <p>{letter[1]}</p>
+  </div>
+  <div class="wrap hanging">
+    <svg class="rope" viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path d="M-80 8Q500 74 1080 8" /></svg>
+    <ol>
+      {steps.map((s, i) => (
+        <li style={`--drop:${[1.15, 2.05, 2.05, 1.15][i]}rem;--n:${i}`}>
+          <div class="bag"><i class="peg"></i><Picture name={`bag-${i}`} width={440} height={620} /></div>
+          <p>{s}</p>
+        </li>
+      ))}
+    </ol>
+    <p class="drawn">Illustration made for this site, not an Artora product.</p>
+  </div>
+</section>
+
+<div class="wrap">
+  <i class="hemline" aria-hidden="true"></i>
+  <section class="part"><h2>Role</h2><p class="big">{get('Role').body[0]}</p></section>
+
+  <section class="pay">
+    <div>
+      <h2>{upi[0]}.</h2>
+      <p>{upi[1]}</p>
+    </div>
+    <div>
+      <h2>{once[0]}.</h2>
+      <p>{once[1]}</p>
+    </div>
+    <svg class="wide" viewBox="19 14 922 222" role="img" aria-label="One reference number tied by a thread to the first order. A second thread to another order is cut.">
+      <g class="tag"><path d="M20 78h250l34 44-34 44H20z" /><circle cx="272" cy="122" r="7" /><text x="44" y="116">Reference number</text><text x="44" y="146" class="few">reserved once</text></g>
+      <path class="sew" d="M279 122C420 122 470 58 690 58" />
+      <path class="sew cut" d="M279 122C360 122 420 150 478 171" /><path class="sew cut" d="M556 187C600 192 640 192 690 192" />
+      <path class="ends" d="M479 171l17 3M479 172l15 9M478 173l9 12M555 187l-17-1M555 187l-15-8M556 188l-14 7" />
+      <g class="tag"><path d="M690 24h250v68H690z" /><text x="714" y="66">First order: paid</text></g>
+      <g class="tag no"><path d="M690 158h250v68H690z" /><text x="714" y="200">Second order: refused</text></g>
+    </svg>
+    <svg class="slim" viewBox="0 0 350 197" role="img" aria-label="One reference number tied by a thread to the first order. A second thread to another order is cut.">
+      <g class="tag"><path d="M1 1h196l34 32-34 32H1z" /><circle cx="201" cy="33" r="6" /><text x="16" y="28">Reference number</text><text x="16" y="50" class="few">reserved once</text></g>
+      <path class="sew" d="M207 33C330 33 300 96 300 128" />
+      <path class="sew cut" d="M207 33C250 40 170 60 130 84" /><path class="sew cut" d="M100 104C86 114 80 118 80 128" />
+      <g class="tag"><path d="M184 130h165v66H184z" /><text x="200" y="158">First order:</text><text x="200" y="180">paid</text></g>
+      <g class="tag no"><path d="M1 130h165v66H1z" /><text x="17" y="158">Second order:</text><text x="17" y="180">refused</text></g>
+    </svg>
+  </section>
+
+  <section class="owner">
+    <svg viewBox="0 0 440 236" role="img" aria-label="Orders from the site, from Instagram and from WhatsApp run together into one seam: stock, emails and tracking.">
+      <path class="sew a" d="M92 22C210 22 186 118 262 118" /><path class="sew b" d="M92 118H262" /><path class="sew c" d="M92 214C210 214 186 118 262 118" />
+      <path class="seam" d="M262 111h176M262 118h176M262 125h176" />
+      <text x="0" y="28">Website</text><text x="0" y="124">Instagram</text><text x="0" y="220">WhatsApp</text>
+      <text x="438" y="96" text-anchor="end">Stock, emails, tracking</text>
+    </svg>
+    <div>
+      <h2>Administration</h2>
+      <p>{get('Administration').body[0]}</p>
+    </div>
+  </section>
+
+  <i class="hemline" aria-hidden="true"></i>
+  <section class="limits"><h2>Limitations</h2><p class="big">{get('Limitations').body[0]}</p></section>
+</div>
+
+<style>
+  /* Weave of the canvas, faint enough to read on. */
+  :global(.inner[data-place='cloth']) { background: repeating-linear-gradient(rgb(120 85 35 / 0.055) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(120 85 35 / 0.055) 0 1px, transparent 1px 3px), var(--ground); }
+  .cloth .words { padding-right: 45%; }
+  .cloth > :global(picture img) { object-position: 100% 100%; }
+  .cloth h1 { font-size: clamp(3.6rem, 9vw, 8.4rem); max-width: 6.2ch; }
+  .cloth .line { color: #221f3f; }
+  /* The facts are written on the dark hill at the foot of the painting. */
+  .hill { align-self: end; color: #fdf3dc; padding-bottom: 1.15rem; }
+  .hill :global(.facts) { display: flex; flex-wrap: wrap; gap: 0.4rem 3.4rem; margin: 0; max-width: none; }
+  .hill :global(.facts > div) { display: block; }
+  .hill :global(a) { text-decoration-color: #f0b45a; }
+  h2 { max-width: 16ch; }
+
+  .brief { display: grid; grid-template-columns: 4fr 8fr; gap: 1rem 4rem; padding-top: clamp(3.5rem, 7vw, 6rem); }
+
+  .line-up { padding-top: clamp(4rem, 8vw, 7rem); }
+  .head { display: grid; grid-template-columns: 4fr 8fr; gap: 1rem 4rem; }
+  .hanging { position: relative; margin-top: 3.2rem; }
+  .rope { position: absolute; left: calc(50% - 50vw); width: 100vw; height: 3.8rem; top: 0; overflow: visible; }
+  .rope path { fill: none; stroke: #7c5a2c; stroke-width: 4; vector-effect: non-scaling-stroke; }
+  .hanging ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5rem; }
+  .bag { position: relative; padding-top: var(--drop); transform-origin: 50% var(--drop); }
+  .bag :global(img) { width: 100%; height: auto; filter: drop-shadow(0.5rem 0.9rem 0.5rem rgb(90 60 20 / 0.28)); }
+  .peg { position: absolute; z-index: 1; left: 50%; top: calc(var(--drop) - 0.55rem); width: 0.7rem; height: 2.3rem; margin-left: -0.35rem; background: linear-gradient(90deg, #b98a4b 46%, #7c5a2c 46% 56%, #c99a59 56%); border-radius: 2px; }
+  .hanging li p { font-weight: 650; font-size: 1.2rem; line-height: 1.25; max-width: 15ch; margin-top: 0.8rem; margin-inline: auto; }
+
+  .drawn { color: var(--soft); margin-top: 2.2rem; }
+  /* A double row of stitches, as along the top of the bag. */
+  .hemline { display: block; height: 0.8rem; margin-top: clamp(4rem, 8vw, 6.5rem); border-block: 3px dashed #a98350; }
+  .part { display: grid; grid-template-columns: 4fr 8fr; gap: 1rem 4rem; padding-top: 2.6rem; }
+  .pay { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem 5rem; padding-top: clamp(4.5rem, 9vw, 7.5rem); }
+  .pay h2, .owner h2 { margin-bottom: 0.9rem; }
+  svg { display: block; width: 100%; height: auto; font-size: 21px; font-weight: 650; fill: var(--ink); }
+  .pay svg { grid-column: 1 / -1; }
+  .slim { display: none; }
+  .slim, .owner svg { font-size: 16.5px; }
+  .slim .sew, .owner .sew { stroke-width: 3.6; stroke-dasharray: 10 5; }
+  .tag path { fill: #f8efdb; stroke: var(--ink); stroke-width: 2; }
+  .tag circle { fill: #ecdfc4; stroke: var(--ink); stroke-width: 2; }
+  .tag.no path { fill: none; stroke-dasharray: 3 6; }
+  .few { font-weight: 500; }
+  .sew, .seam, .ends { fill: none; stroke: #c3142d; stroke-width: 5; stroke-dasharray: 14 7; stroke-linecap: butt; }
+  .cut, .ends { stroke: #5b4f3d; }
+  .ends { stroke-dasharray: none; stroke-width: 2; }
+  .owner .a { stroke: #28307a; } .owner .b { stroke: #b8741b; }
+  .seam { stroke-width: 3; stroke-dasharray: 10 5; }
+  .owner { display: grid; grid-template-columns: 6fr 6fr; gap: 2rem 5rem; align-items: center; padding-top: clamp(4.5rem, 9vw, 7.5rem); }
+  .limits { display: grid; grid-template-columns: 4fr 8fr; gap: 1rem 4rem; padding-block: 2.6rem clamp(4.5rem, 9vw, 7.5rem); }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      /* The bags swing a little as the line is pulled past. */
+      .bag { animation: sway linear both; }
+      /* A rule of its own: the build would fold it into the short form, which browsers do not read. */
+      li > .bag { animation-timeline: view(); }
+      @keyframes sway { 0% { rotate: 5deg; } 22% { rotate: -4deg; } 42% { rotate: 3deg; } 62% { rotate: -1.8deg; } 80%, 100% { rotate: 0deg; } }
+    }
+  }
+  @media (max-width: 62rem) { .cloth { min-height: min(100svh - 54px, 40rem); } .cloth > :global(picture) { position: absolute; } }
+  @media (max-width: 46rem) {
+    .cloth { display: block; min-height: 0; }
+    .cloth .words { padding: 2.2rem 0 13.5rem; }
+    .brief, .head, .part, .pay, .owner, .limits { grid-template-columns: minmax(0, 1fr); }
+    .hanging ol { grid-template-columns: 1fr 1fr; gap: 1.6rem 1.2rem; }
+    .hanging li { --drop: 1.4rem !important; }
+    .hanging li:nth-child(n + 3) .bag { border-top: 0; }
+    .owner > div { order: -1; }
+    .wide { display: none; }
+    .slim { display: block; }
+    .owner svg { font-size: 19px; }
+  }
+</style>

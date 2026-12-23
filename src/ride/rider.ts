@@ -2,25 +2,33 @@ import { Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Bone, type
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Matrix4 } from 'three'
 import { clamp, lerp, smooth } from './track'
+import { lighten } from './lod'
 import { createKidBike } from './kidbike'
 import { createKurta } from './kurta'
 import { createScarf } from './scarf'
 import { createPerson, loadPerson, type Life, type PersonParts } from './person'
 
 /** What he does while nobody scrolls: `idle` stops and turns to you, `yaw` and `pitch` point at you, `wave` lifts a hand. */
-export interface Alive { idle: number; yaw: number; pitch: number; wave: number; foot: number; wind: number; mood?: number }
+export interface Alive { idle: number; yaw: number; pitch: number; wave: number; foot: number; wind: number; mood?: number; /** 0..1 up on the pedals, and 0..1 folded down over the handlebar. */ stand?: number; tuck?: number; /** 0..1 shuts his eyes for a moment, on top of the ordinary blinks. */ blink?: number }
 const riding: Alive = { idle: 0, yaw: 0, pitch: 0, wave: 0, foot: 0, wind: 1 }
-/** Eyelids: a quick blink every few seconds, sometimes two. */
+const chance = (k: number, j: number) => { const x = Math.sin(k * 91.7 + j * 47.3) * 43758.5453; return x - Math.floor(x) }
+/** Eyelids: down fast, up slower. Gaps run from about 1.2 to 3.5 seconds; now and then two in a row, or a slow one. */
 const blinkAt = (t: number) => {
-  const beat = Math.floor(t / 3.1), r = Math.abs(Math.sin(beat * 91.7)), x = t - beat * 3.1 - 0.4 - r * 1.9
-  const one = (d: number) => clamp(1 - Math.abs(d) / 0.085)
-  return Math.max(one(x), r > 0.7 ? one(x - 0.27) : 0)
+  const beat = Math.floor(t / 2.35), x = t - beat * 2.35 - chance(beat, 1) * 1.15 - 0.1, kind = chance(beat, 2), slow = kind > 0.86 ? 2.1 : 1
+  const one = (d: number) => smooth(0, 0.07 * slow, d) * (1 - smooth(0.1 * slow, 0.27 * slow, d))
+  return Math.max(one(x), kind < 0.24 ? one(x - 0.34) : 0)
+}
+/** Between blinks the eyes hop: a quick jump, then they rest. Small jumps while he looks at you, wider ones on the road. */
+const lookAt = (t: number, axis: number) => {
+  const beat = Math.floor(t / 0.94), x = t - beat * 0.94 - chance(beat, 3) * 0.45
+  const spot = (k: number) => (chance(k, 4) < 0.3 ? 0 : chance(k, 5 + axis) * 2 - 1)
+  return lerp(spot(beat - 1), spot(beat), smooth(0, 0.055, x))
 }
 
 export interface RiderParts { person: PersonParts; bike: Object3D }
-export async function loadRider(base: string): Promise<RiderParts> {
+export async function loadRider(base: string, whole = true): Promise<RiderParts> {
   const loader = new GLTFLoader()
-  const [person, b] = await Promise.all([loadPerson(base), loader.loadAsync(`${base}ride/bike.glb`)])
+  const [person, b] = await Promise.all([loadPerson(base, whole), loader.loadAsync(`${base}ride/bike.glb`)])
   return { person, bike: b.scene }
 }
 
@@ -65,15 +73,19 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
   inner.add(human, bike)
 
   const metals: MeshStandardMaterial[] = []
-  for (const model of [human, bike]) model.traverse((o) => {
+  const dress = (o: Object3D) => {
     const m = o as Mesh
     if (!m.isMesh) return
     m.castShadow = m.receiveShadow = true
     m.frustumCulled = false
+    lighten(m)
     const s = m.material as MeshStandardMaterial
     s.envMap = env
     metals.push(s)
-  })
+  }
+  for (const model of [human, bike]) model.traverse(dress)
+  person.hair.dress(dress)
+  person.onSew(dress)
 
   // --- Bicycle parts that move.
   const part = (n: string) => bike.getObjectByName(n)!
@@ -154,8 +166,14 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
   lamp.position.set(0, 0.757, 0.46)
   inner.add(lamp)
 
-  const scarf = createScarf(person.neck, env)
-  person.wear(scarf.root)
+  // Woven when he is first about to wear it.
+  let scarf: ReturnType<typeof createScarf> | null = null
+  const weave = () => {
+    if (scarf || !source.wear.check) return scarf
+    scarf = createScarf(person.neck, env, source.wear.check)
+    person.wear(scarf.root)
+    return scarf
+  }
   const kurta = createKurta(person.kurta, env)
   person.wear(kurta.root)
   metals.push(...kurta.materials)
@@ -174,6 +192,8 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
 
   return {
     root, lamp, human,
+    /** Makes one thing he will wear later: his school hair, and with `all` also what he wears now. False when nothing can be made now. */
+    prepare: (all: boolean) => person.hair.grow(all) || (all && (person.sew() || (!scarf && !!weave()))),
     /** How tall he is compared with now. */
     size: (a: number) => person.size(a),
     /** Sets age, hair, clothes and which bicycle he is on: `training` wheels 0 to 1, `big` 0 first bicycle to 1 full size. */
@@ -203,6 +223,8 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       for (const m of metals) m.envMapIntensity = level
     },
     /** turned: wheel travel in metres at full size; open 0..1 spreads the arms; look turns the head; steer turns the bars; work 0..1 is pedalling effort. */
+    /** The next distance after `turned` at which both pedals stand level. */
+    level: (turned: number) => { const unit = 1.1 * WHEEL * 2.6; return (Math.ceil((turned / unit + 0.6) / Math.PI - 0.1) * Math.PI - 0.6) * unit },
     update(turned: number, open: number, look: number, steer: number, work: number, time: number, nod = 0, sit = 0, alive: Alive = riding) {
       const d = turned / 1.1
       front.quaternion.copy(frontRest).multiply(turn(X, d / WHEEL))
@@ -210,10 +232,9 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       fork.quaternion.copy(forkRest).multiply(turn(Y, steer))
       const a = d / WHEEL / 2.6 + 0.6
       crank.quaternion.copy(crankRest).multiply(turn(X, a))
-      pedals.forEach((o) => (o.rotation.x = -a + 0.12 * Math.sin(a)))
 
       if (first.root.visible) first.update(d, a, steer, learn)
-      scarf.update(drape, 0.72 + 0.28 * open, d, time)
+      if (scarf || drape > 0) (scarf ?? weave())?.update(drape, 0.72 + 0.28 * open, d, time)
 
       const { idle, foot } = alive
       // A look over the shoulder is shared out: hips, chest, neck, head, and the eyes finish it.
@@ -223,9 +244,11 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       const chest = way * Math.min(1.05, far * 0.36)
       const eyes = way * Math.min(0.34, Math.max(0, far - 0.25) * 0.15)
       const crown = twist - hips - chest - eyes
-      person.gaze(eyes, alive.pitch * idle * 0.35)
-      // Seeing you: brows up for a moment, then a smile that stays.
-      person.face(blinkAt(time), clamp(0.15 + 0.45 * idle + 0.5 * open + (alive.mood ?? 0), -0.5, 1), alive.wind, time, clamp(0.55 * idle + 0.45 * alive.wave + 0.7 * open))
+      person.gaze(eyes + lookAt(time, 0) * lerp(0.15, 0.045, idle), alive.pitch * idle * 0.35 + lookAt(time, 1) * lerp(0.055, 0.025, idle))
+      // His face already smiles in the painting, so only a trace is added on top.
+      // He blinks as he turns to you, and again as he turns back to the road.
+      const turning = smooth(0.12, 0.32, idle) * (1 - smooth(0.42, 0.66, idle))
+      person.face(Math.max(blinkAt(time), turning, alive.blink ?? 0), clamp(0.10 * idle + 0.30 * alive.wave + 0.35 * open + 0.4 * (alive.mood ?? 0), -0.5, 1), alive.wind, time, clamp(0.30 * alive.wave + 0.4 * open))
       nod += alive.pitch * idle
       look *= 1 - idle
       work *= 1 - idle
@@ -234,23 +257,26 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
       human.rotation.y = -Math.PI * 0.5 * sit
       const push = Math.sin(a) * work
       const breath = Math.sin(time * 1.7)
-      P.pelvis = new Vector3(push * 0.006, 0.985 + open * 0.07 + 0.004 * Math.cos(a * 2) * work, -0.3 + open * 0.03)
+      const { stand = 0, tuck = 0 } = alive
+      P.pelvis = new Vector3(push * 0.006, 0.985 + open * 0.07 + stand * 0.17 - tuck * 0.10 + 0.004 * Math.cos(a * 2) * work, -0.3 + open * 0.03 + stand * 0.12 - tuck * 0.09)
       P.pelvis.lerp(new Vector3(0, 0.47, -0.12), sit)
       // Stopped: off the saddle, one foot on the ground, weight shifting a little.
       const down = foot * (1 - sit) * (1 - open)
       P.pelvis.lerp(new Vector3(0.05 + Math.sin(time * 0.9) * 0.008, 0.90, -0.13), down)
-      Q.pelvis = turn(Y, hips * (1 - sit)).multiply(turn(X, lerp(lerp(0.16, 0.02, open), 0.1, sit))).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
+      Q.pelvis = turn(Y, hips * (1 - sit)).multiply(turn(X, lerp(lerp(0.16, 0.02, open), 0.1, sit) + stand * 0.10 + tuck * 0.22)).multiply(turn(new Vector3(0, 0, 1), push * 0.035)).multiply(Q0.pelvis)
       bones.pelvis.position.copy(P.pelvis).sub(P[pelvisLocal.name] ?? new Vector3()).applyQuaternion((Q[pelvisLocal.name] ?? new Quaternion()).clone().invert())
       bones.pelvis.quaternion.copy(Q[pelvisLocal.name] ?? new Quaternion()).invert().multiply(Q.pelvis)
-      const bow = lerp(lerp(0.05, -0.06, open), 0.13 - nod * 0.08, sit)
+      // On the step he is bent over his kite. When he greets the reader he sits up and lifts his whole face to them.
+      const kite = sit * (1 - idle)
+      const bow = lerp(lerp(0.05, -0.06, open), 0.13 * (1 - idle) - 0.02 * idle - nod * 0.08, sit) + stand * 0.09 + tuck * 0.19
       for (const n of ['spine_01', 'spine_02', 'spine_03']) {
         place(n)
         place(n, turn(Y, chest / 3).multiply(turn(X, bow * (1 - 0.6 * idle) + breath * 0.006)).multiply(turn(Y, -push * 0.018)).multiply(turn(new Vector3(0, 0, 1), -push * 0.02)).multiply(Q[n]))
       }
       place('neck_01')
-      place('neck_01', turn(Y, crown * 0.42).multiply(turn(X, lerp(-0.1, -0.08, open) + 0.22 * sit - nod * 0.3)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
+      place('neck_01', turn(Y, crown * 0.42).multiply(turn(X, lerp(-0.1, -0.08, open) + 0.22 * kite + 0.03 * sit * idle - nod * 0.3)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
       place('head')
-      place('head', turn(Y, look * 0.6 + crown * 0.58 + Math.sin(time * 0.7) * 0.02).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * sit - nod * 0.4)).multiply(Q.head))
+      place('head', turn(Y, look * 0.6 + crown * 0.58 + Math.sin(time * 0.7) * 0.02).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * kite - 0.02 * sit * idle - nod * 0.4)).multiply(turn(new Vector3(0, 0, 1), -way * 0.11 * alive.wave)).multiply(Q.head))
 
       limbs.forEach((L, i) => {
         const { side: s, e } = L
@@ -287,15 +313,17 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
           const n = `${f}_0${k}${e}`
           if (bones[n]) place(n, inHand.clone().multiply(turn(L.curl, bend * k)).multiply(Q0[n]))
         }
-        // Legs: the ball of each foot stays on its pedal.
+        // Legs: the sole of each foot stays flat on its pedal, and the pedal tips with it. `sole` is the height of the ball of the foot above the axle.
+        const sole = lerp(0.052, 0.0376, clamp(grown))
         const phase = a + (i === 0 ? 0 : Math.PI)
         const pedal = new Vector3(s * 0.128, CRANK.y + Math.sin(phase) * 0.17, CRANK.z - Math.cos(phase) * 0.17)
-        pedal.lerp(new Vector3(s * 0.12, 0.05, 0.52), sit)
-        if (s > 0) pedal.lerp(new Vector3(0.27, -0.045, 0.02), down)
+        pedal.lerp(new Vector3(s * 0.12, 0.102 - sole, 0.52), sit)
+        if (s > 0) pedal.lerp(new Vector3(0.27, 0.024 - sole, 0.02), down)
         const heel = (0.18 + 0.2 * Math.sin(phase + 0.5)) * (1 - sit) * (1 - (s > 0 ? down : 0)) // toes dip as the pedal comes up
         const thigh = `thigh${e}`, calf = `calf${e}`, foot = `foot${e}`
         place(thigh)
-        const ball = pedal.add(new Vector3(0, 0.052, 0))
+        pedals[i].rotation.x = heel - a
+        const ball = pedal.add(new Vector3(0, sole, 0).applyAxisAngle(X, heel))
         const dirFoot = new Vector3(s * 0.03, L.d.foot.y, L.d.foot.z).applyAxisAngle(X, heel)
         const ankle = ball.clone().sub(dirFoot)
         const knee = joint(P[thigh], ankle, L.thigh, L.shin, new Vector3(s * 0.1, 0.35, 1))

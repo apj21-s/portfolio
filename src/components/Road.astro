@@ -1,0 +1,61 @@
+---
+// The end of a page is the road again: this stop, the next one, and him riding from one to the other as you scroll.
+import Picture from './Picture.astro'
+import { ROAD, stops, type Place } from '../data/road'
+interface Props { here: Place; next: { place: Place; name: string; href: string; label?: string } }
+const { here, next } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const a = stops[here], b = stops[next.place]
+// One turn of the pedals carries him 6.1 metres.
+const turns = +(((b.x - a.x) * ROAD.metres) / 6.17).toFixed(2)
+---
+<nav class="road" aria-label="Next page" style={`--a:${a.x};--b:${b.x};--turns:${turns}`}>
+  <div class="roll">
+    <Picture name="road" width={ROAD.width} height={ROAD.height} />
+    <i class="rider" style={`--sheet:image-set(url("${base}places/rider.avif") type("image/avif"), url("${base}places/rider.webp") type("image/webp"))`}></i>
+  </div>
+  <div class="signs wrap">
+    <a class="back" href={`${base}#at=${a.p}`}>View this part of the animation</a>
+    <a class="on" href={next.href}><span>{next.label ?? 'Next project'}</span><b>{next.name}</b></a>
+  </div>
+</nav>
+
+<style>
+  .road {
+    --h: clamp(230px, 27vw, 440px); --w: calc(var(--h) * 10.17);
+    --left: clamp(100vw - var(--w), 50vw - (var(--a) + var(--b)) / 2 * var(--w), 0px);
+    position: relative; height: var(--h); overflow: hidden; overflow: clip; background: #6f9fc8; color: #10202f;
+    view-timeline: --road block;
+  }
+  .roll { position: absolute; inset: 0 auto 0 0; width: var(--w); translate: var(--left) 0; }
+  .roll :global(img) { width: 100%; height: 100%; max-width: none; }
+  .rider {
+    position: absolute; bottom: 9.7%; left: calc(var(--a) * 100% - var(--h) * 0.117); width: calc(var(--h) * 0.2345); height: calc(var(--h) * 0.211);
+    background: var(--sheet) 0 0 / 800% 100%;
+  }
+  /* Two cloth labels hung from the page above, so that the words are clear in every weather. */
+  .signs a { position: absolute; z-index: 1; top: 2.6rem; translate: -50% 0; padding: 0.5rem 0.9rem 0.6rem; background: #f8eed8; color: #10202f; text-align: center; line-height: 1.2; box-shadow: 0 0.35rem 0.5rem rgb(16 24 40 / 0.22); }
+  .signs a::before { content: ''; position: absolute; inset: -2.6rem 0.8rem 100%; border-inline: 2px solid #f8eed8; }
+  .back { left: calc(var(--left) + var(--a) * var(--w)); width: 10.6rem; font-weight: 600; text-wrap: balance; }
+  .on { left: calc(var(--left) + var(--b) * var(--w)); width: max-content; text-decoration: none; }
+  .on span { display: block; font-weight: 600; margin-bottom: 0.1rem; }
+  .on b { font-size: clamp(1.35rem, 2.1vw, 2rem); font-stretch: 80%; font-weight: 750; line-height: 1.15; text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 3px; text-underline-offset: 0.16em; }
+  .on:hover b { text-decoration-thickness: 5px; }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .rider {
+        animation: ride linear both, pedal steps(8) both; animation-timeline: --road; animation-iteration-count: 1, var(--turns);
+        animation-range: entry 86% entry calc(100% + 14rem);
+      }
+    }
+  }
+  @keyframes ride { to { left: calc(var(--b) * 100% - var(--h) * 0.117); } }
+  @keyframes pedal { from { background-position-x: 0; } to { background-position-x: 114.2857%; } }
+
+  @media (max-width: 46rem) {
+    .signs a { top: 1.5rem; translate: none; padding-inline: 0.7rem; }
+    .on { left: auto; right: 1.25rem; }
+    .back { left: 1.25rem; width: 8.8rem; }
+  }
+</style>
