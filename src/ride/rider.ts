@@ -273,10 +273,12 @@ export function createRider({ person: source, bike }: RiderParts, env: Texture) 
         place(n)
         place(n, turn(Y, chest / 3).multiply(turn(X, bow * (1 - 0.6 * idle) + breath * 0.006)).multiply(turn(Y, -push * 0.018)).multiply(turn(new Vector3(0, 0, 1), -push * 0.02)).multiply(Q[n]))
       }
+      // Grown up he rides with his face up; the boy leans into the road.
+      const proud = smooth(1.62, 1.9, age) * (1 - idle) * (1 - sit) * (1 - tuck)
       place('neck_01')
-      place('neck_01', turn(Y, crown * 0.42).multiply(turn(X, lerp(-0.1, -0.08, open) + 0.22 * kite + 0.03 * sit * idle - nod * 0.3)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
+      place('neck_01', turn(Y, crown * 0.42).multiply(turn(X, lerp(-0.1, -0.08, open) + 0.22 * kite + 0.03 * sit * idle - nod * 0.3 - 0.07 * proud)).multiply(turn(Y, look * 0.4)).multiply(Q.neck_01))
       place('head')
-      place('head', turn(Y, look * 0.6 + crown * 0.58 + Math.sin(time * 0.7) * 0.02).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * kite - 0.02 * sit * idle - nod * 0.4)).multiply(turn(new Vector3(0, 0, 1), -way * 0.11 * alive.wave)).multiply(Q.head))
+      place('head', turn(Y, look * 0.6 + crown * 0.58 + Math.sin(time * 0.7) * 0.02).multiply(turn(X, lerp(-0.08, -0.16, open) + 0.24 * kite - 0.02 * sit * idle - nod * 0.4 - 0.13 * proud)).multiply(turn(new Vector3(0, 0, 1), -way * 0.11 * alive.wave)).multiply(Q.head))
 
       limbs.forEach((L, i) => {
         const { side: s, e } = L

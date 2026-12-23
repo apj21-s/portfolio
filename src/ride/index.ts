@@ -511,7 +511,7 @@ export async function createRide(canvas: HTMLCanvasElement): Promise<Ride> {
       const alive = { idle, yaw: clamp(yaw, -3.2, 3.2), pitch: Math.atan2(eye.y - y - lerp(1.62, 1.12, sit) * tall, Math.hypot(eye.x, eye.z)), wave: greeting.wave * idle, stand, tuck, blink: window4(p, JUMP.to - 0.0006, JUMP.to + 0.0002, JUMP.to + 0.0012, JUMP.to + 0.0034) * (1 - idle), foot: stopped * (1 - inPocket * 0.4), wind: lerp(1, 0.25, idle),
         // Smiles for the kites, the leap and you; not at the gate, and not in the rain.
         mood: 0.5 * window4(p, 0.07, 0.085, 0.14, 0.16) + 0.55 * window4(p, 0.335, 0.35, 0.396, 0.408) + 0.35 * window4(p, 0.415, 0.43, 0.478, 0.49) + 0.6 * window4(p, 0.655, 0.68, 0.715, 0.73) + 0.4 * smooth(0.95, 0.97, p) - 0.55 * window4(p, 0.165, 0.18, 0.24, 0.26) - 0.5 * window4(p, 0.49, 0.51, 0.57, 0.6) }
-      const glance = 0.35 * window4(p, 0.105, 0.112, 0.125, 0.132) - 0.5 * window4(p, 0.664, 0.672, 0.684, 0.692) + 0.5 * window4(p, 0.728, 0.736, 0.754, 0.764) + 0.7 * window4(p, 0.212, 0.22, 0.226, 0.234)
+      const glance = 0.35 * window4(p, 0.105, 0.112, 0.125, 0.132) - 0.05 * window4(p, 0.664, 0.672, 0.684, 0.692) + 0.5 * window4(p, 0.728, 0.736, 0.754, 0.764) + 0.7 * window4(p, 0.212, 0.22, 0.226, 0.234)
       const nod = 0.55 * window4(p, 0.338, 0.352, 0.39, 0.402) - 0.35 * window4(p, 0.52, 0.532, 0.548, 0.562) + 0.3 * window4(p, 0.83, 0.84, 0.855, 0.865) + 0.25 * smooth(0.955, 0.975, p)
       rider.update(pedalled(p), open, glance, clamp(lean * -0.5, -0.12, 0.12) * drive, drive * (1 - sit), time, nod + 1.1 * window4(flight, 0.05, 0.25, 0.7, 0.94) + 0.5 * window4(p, JUMP.to - 0.004, JUMP.to, JUMP.to + 0.004, JUMP.to + 0.013), sit, alive)
       rider.shine(clamp((light.sun.value.r + light.sky.value.b) * 0.28, 0.12, 1))

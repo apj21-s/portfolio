@@ -194,7 +194,7 @@ export function createHair(cap: SkinnedMesh, parts: HairParts, u: Uniforms, scal
           #if defined(LONG) && NUM_HEMI_LIGHTS > 0
           { // The open sky above gives a soft sheen of its own.
             float th = dot(T, normalize(hemisphereLights[0].direction + V));
-            outgoingLight += hemisphereLights[0].skyColor * open * vec3(.0230, .0215, .0205) * pow(max(0., 1. - th * th), 30.) * (.30 + 1. * hue);
+            outgoingLight += hemisphereLights[0].skyColor * open * vec3(.0250, .0205, .0170) * pow(max(0., 1. - th * th), 30.) * (.30 + 1. * hue);
           }
           #endif
         }
