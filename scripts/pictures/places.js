@@ -46,6 +46,19 @@ window.places = async (o) => {
   const LOOK = 2 * Math.atan2(-4.2, 3)
   ;[[0.1, 0.5], [0.262, 0.5], [0.43, 0.5], [0.985, 0.5]].forEach(([p, idle], i) => (G[`age-${i}`] = () => photo(o, { look: LOOK, p, eye: [4.2, 1.25, -3], to: [0, 1.02, 0], fov: 26.5, w: 480, h: 560, sky: false, rider: true, greeting: { idle, wave: 0 }, time: 2, change: empty })))
 
+  // The card a link to the home page shows. His face and the raised hand stay inside the middle square,
+  // because some apps crop the card to one. The kite comes a little nearer than in the ride, and its string
+  // is drawn again: the ride's own faces the ride's camera.
+  G.card = () => photo(o, { p: 0.9705, time: 2, eye: [1.55, 1.35, 0.8], to: [-0.14, 1.76, -0.18], fov: 45, w: 1200, h: 630, rider: true, story: true, greeting: hello, change: (s, cam) => {
+    for (const c of s.planet.children) if (c.isInstancedMesh && c.geometry.attributes.fly) c.visible = false
+    const flying = s.scene.children.find((c) => c.isGroup && c.visible && c.position.z < -8 && c.position.y > 4)
+    flying.position.add(new THREE.Vector3(-1.2, -1.3, 0.6))
+    const line = kit.props.cord(0xb3122b, 0.0075)
+    line.set(new THREE.Vector3(0.1, s.mount.position.y + 1.24, -0.42), flying.position, 0.5, cam.position)
+    s.scene.add(line.mesh)
+    setTimeout(() => s.scene.remove(line.mesh))
+  } })
+
   // Behind the third age: the lander, which the long road passes too fast to show.
   G.moon = () => photo(o, { p: 0.435, eye: [0, 1.4, 5], to: [-0.75, 1.65, 0], fov: 40, w: 900, h: 634 })
 
