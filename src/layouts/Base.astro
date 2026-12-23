@@ -12,7 +12,7 @@ const here = Astro.url.pathname
 const canonical = new URL(here, Astro.site)
 const person = {
   '@context': 'https://schema.org', '@type': 'ProfilePage',
-  mainEntity: { '@type': 'Person', name: 'Arkaprava Jana', url: new URL(base, Astro.site).href, affiliation: { '@type': 'CollegeOrUniversity', name: 'IIIT Hyderabad' }, sameAs: ['https://github.com/apj21-s', 'https://linkedin.com/in/arkaprava-jana'] },
+  mainEntity: { '@type': 'Person', name: 'Arkaprava Jana', url: new URL(base, Astro.site).href, affiliation: { '@type': 'CollegeOrUniversity', name: 'IIIT Hyderabad' }, sameAs: ['https://github.com/apj21-s', 'https://www.linkedin.com/in/arkaprava-jana-21s117'] },
 }
 ---
 <!doctype html>
@@ -51,7 +51,7 @@ const person = {
           <p class="write">Contact: <a href={`mailto:${email}`}>{email}</a></p>
           <p class="else">
             <a href="https://github.com/apj21-s" target="_blank" rel="noopener">GitHub</a>
-            <a href="https://linkedin.com/in/arkaprava-jana" target="_blank" rel="noopener">LinkedIn</a>
+            <a href="https://www.linkedin.com/in/arkaprava-jana-21s117" target="_blank" rel="noopener">LinkedIn</a>
             <a href={`${base}arkaprava-jana-resume.pdf`} target="_blank" rel="noopener">Resume</a>
             <span>Arkaprava Jana, Hyderabad</span>
           </p>
